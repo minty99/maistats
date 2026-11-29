@@ -14,6 +14,7 @@ use std::path::Path;
 mod aliases;
 mod internal_levels;
 mod manual_override;
+mod rolling_supplement;
 mod sheet_versions;
 
 use internal_levels::{InternalLevelKey, InternalLevelRow};
@@ -25,6 +26,8 @@ const IMAGE_BASE_URL: &str = "https://maimaidx.jp/maimai-mobile/img/Music/";
 // Keep the final CiRCLE PLUS data separate from the rolling Japanese snapshot.
 const CIRCLE_PLUS_OFFICIAL_MAIMAI_JSON: &str =
     include_str!("data/maimai_circle_plus_official.json");
+// Only consulted for songs/charts INTL lists but the pinned snapshot lacks.
+const ROLLING_OFFICIAL_MAIMAI_JSON: &str = include_str!("data/maimai_official.json");
 
 #[derive(Debug, Deserialize)]
 struct RawSong {
@@ -216,16 +219,52 @@ impl SongDatabase {
             sheets.len()
         );
 
+        let rolling_raw_songs = filter_official_songs_by_title(
+            parse_maimai_songs_json(ROLLING_OFFICIAL_MAIMAI_JSON)
+                .wrap_err("load rolling official songs json")?,
+            &overridden_titles,
+        )
+        .wrap_err("filter rolling official songs by manual override title")?;
+        let (rolling_songs, rolling_sheets) =
+            build_official_rows(rolling_raw_songs).wrap_err("extract rolling official rows")?;
+        let supplement_candidates =
+            rolling_supplement::collect_candidates(&songs, &sheets, rolling_songs, rolling_sheets);
+        let candidate_songs = songs
+            .iter()
+            .chain(&supplement_candidates.songs)
+            .cloned()
+            .collect::<Vec<_>>();
+        let candidate_sheets = sheets
+            .iter()
+            .chain(&supplement_candidates.sheets)
+            .cloned()
+            .collect::<Vec<_>>();
+
         tracing::info!("Fetching INTL sheet versions...");
         let sheet_versions = sheet_versions::fetch_intl_sheet_versions(
             &config.intl_sega_id,
             &config.intl_sega_password,
-            &songs,
-            &sheets,
+            &candidate_songs,
+            &candidate_sheets,
             &overridden_titles,
         )
         .await
         .wrap_err("fetch INTL sheet versions")?;
+
+        let supplement =
+            rolling_supplement::retain_intl_available(supplement_candidates, &sheet_versions);
+        for sheet in &supplement.sheets {
+            tracing::info!(
+                "Supplementing INTL chart from rolling JP snapshot: title='{}' chart_type='{}' difficulty='{}'",
+                sheet.song_identity.title,
+                sheet.sheet_type.as_str(),
+                sheet.difficulty.as_str()
+            );
+        }
+        songs.extend(supplement.songs);
+        sheets.extend(supplement.sheets);
+        ensure_unique_song_row_ids(&songs)?;
+        ensure_unique_sheet_keys(&sheets)?;
 
         tracing::info!("Fetching internal levels...");
         let internal_levels = internal_levels::fetch_internal_levels(
@@ -1247,6 +1286,61 @@ mod tests {
             alias_map.get(&songs[1].identity).expect("nico aliases").en,
             vec!["Link nico".to_string()]
         );
+    }
+
+    #[test]
+    fn rolling_snapshot_supplements_post_circle_plus_songs_only() {
+        let manual_override_rows = load_manual_override_rows().expect("load manual override rows");
+        let overridden_titles = &manual_override_rows.overridden_titles;
+        let load_rows = |json: &str| {
+            let raw_songs = parse_maimai_songs_json(json).expect("parse snapshot");
+            let raw_songs = filter_official_songs_by_title(raw_songs, overridden_titles)
+                .expect("filter snapshot");
+            build_official_rows(raw_songs).expect("build snapshot rows")
+        };
+        let (mut songs, mut sheets) = load_rows(CIRCLE_PLUS_OFFICIAL_MAIMAI_JSON);
+        songs.extend(manual_override_rows.songs);
+        sheets.extend(manual_override_rows.sheets);
+        let (rolling_songs, rolling_sheets) = load_rows(ROLLING_OFFICIAL_MAIMAI_JSON);
+
+        let candidates =
+            rolling_supplement::collect_candidates(&songs, &sheets, rolling_songs, rolling_sheets);
+
+        let base_titles = songs
+            .iter()
+            .map(|song| normalize_song_title_value(&song.identity.title))
+            .collect::<HashSet<_>>();
+        assert!(candidates.songs.iter().all(|song| {
+            !base_titles.contains(&normalize_song_title_value(&song.identity.title))
+        }));
+        assert!(
+            candidates
+                .songs
+                .iter()
+                .any(|song| song.identity.title == "魔法仕掛けのファンタジア"),
+            "expected the MAGiCAL-era song INTL added under CiRCLE PLUS"
+        );
+
+        let base_chart_levels = sheets
+            .iter()
+            .map(|sheet| {
+                (
+                    (
+                        sheet.song_identity.clone(),
+                        sheet.sheet_type,
+                        sheet.difficulty,
+                    ),
+                    sheet.level.clone(),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        assert!(candidates.sheets.iter().all(|sheet| {
+            !base_chart_levels.contains_key(&(
+                sheet.song_identity.clone(),
+                sheet.sheet_type,
+                sheet.difficulty,
+            ))
+        }));
     }
 
     #[test]
