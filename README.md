@@ -75,10 +75,8 @@ cp apps/maistats/.env.example apps/maistats/.env
 ```
 
 - `SONG_DATABASE_URL`
-- `RECORD_COLLECTOR_SERVER_URL`
 
-`RECORD_COLLECTOR_SERVER_URL` is only the default connection target. In normal
-use, each user can set their own collector URL in the web app.
+Each user sets their own record collector URL in the web app.
 
 ## Local Development
 

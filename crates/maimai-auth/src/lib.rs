@@ -34,21 +34,6 @@ pub mod intl {
         Ok(!looks_like_login_or_expired(&final_url, &body))
     }
 
-    pub async fn ensure_logged_in(
-        client: &reqwest::Client,
-        sega_id: &str,
-        sega_password: &str,
-    ) -> eyre::Result<()> {
-        if check_logged_in(client).await? {
-            return Ok(());
-        }
-        login(client, sega_id, sega_password).await?;
-        if !check_logged_in(client).await? {
-            return Err(eyre::eyre!("login attempted but still not authenticated"));
-        }
-        Ok(())
-    }
-
     pub async fn login(
         client: &reqwest::Client,
         sega_id: &str,

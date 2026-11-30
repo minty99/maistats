@@ -35,7 +35,6 @@ cp apps/maistats/.env.example apps/maistats/.env
 
 ```env
 SONG_DATABASE_URL=https://maimai-charts.muhwan.dev
-RECORD_COLLECTOR_SERVER_URL=<your-record-collector-server-origin>
 ```
 
 로컬 기본값은 [.env.example](./.env.example)에 들어 있습니다.
@@ -52,10 +51,8 @@ npm run dev --workspace apps/maistats
 
 - `SONG_DATABASE_URL`
   - static song database base URL
-- `RECORD_COLLECTOR_SERVER_URL`
-  - `maistats-record-collector` origin
 
-이 값들은 앱의 기본 API 연결 주소로 사용됩니다. 실행 중에는 UI의 `Server Connection`에서 브라우저별로 덮어쓸 수 있습니다.
+이 값은 앱의 기본 곡 DB 주소로 사용됩니다. 개인 기록 수집 서버 주소는 각 사용자가 UI에서 브라우저별로 설정합니다.
 
 Cloudflare Pages에 배포할 때는 이 값을 저장소에 커밋하지 말고 Pages 환경 변수로 설정하세요.
 
@@ -98,7 +95,7 @@ npm run preview --workspace apps/maistats
 
 환경 변수:
 
-- Production과 Preview 모두에 `SONG_DATABASE_URL`, `RECORD_COLLECTOR_SERVER_URL` 설정
+- Production과 Preview 모두에 `SONG_DATABASE_URL` 설정
 - 필요하면 custom domain 연결
 
 이 저장소는 `@cloudflare/vite-plugin`과 `wrangler.jsonc`를 포함하므로 루트에서 `npx wrangler deploy --config apps/maistats/wrangler.jsonc` 형태의 배포도 지원합니다.

@@ -1,6 +1,5 @@
 import {
   FC_ORDER_MAP,
-  SCORE_RANK_ORDER_MAP,
   ScoreSortKey,
   SYNC_ORDER_MAP,
   VERSION_ORDER_MAP,
@@ -10,25 +9,13 @@ import {
   aliasValues,
   compareNullableNumber,
   includesText,
-  sortByOrder,
 } from "./utils";
 
 import {
   ALL_FILTER_PRESET_ID,
   NA_FILTER_OPTION_ID,
 } from "./scoreFilterPresets";
-import type { PlaylogRow, ScoreRank, ScoreRow } from "../types";
-
-export function computeScoreRankOptions(scoreData: ScoreRow[], locale: string): ScoreRank[] {
-  const values = Array.from(
-    new Set(
-      scoreData
-        .map((row) => row.rank)
-        .filter((rank): rank is ScoreRank => rank !== null),
-    ),
-  );
-  return sortByOrder(values, SCORE_RANK_ORDER_MAP, locale);
-}
+import type { PlaylogRow, ScoreRow } from "../types";
 
 interface BuildFilteredScoreRowsParams {
   scoreData: ScoreRow[];

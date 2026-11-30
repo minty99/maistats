@@ -8,9 +8,6 @@ export default defineConfig(({ mode }) => {
     plugins: [cloudflare()],
     define: {
       'import.meta.env.SONG_DATABASE_URL': JSON.stringify(env.SONG_DATABASE_URL ?? ''),
-      'import.meta.env.RECORD_COLLECTOR_SERVER_URL': JSON.stringify(
-        env.RECORD_COLLECTOR_SERVER_URL ?? '',
-      ),
     },
     server: {
       host: true,

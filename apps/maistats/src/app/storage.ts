@@ -27,14 +27,6 @@ export interface StoredPlaylogFilters {
   newRecordOnly?: boolean;
 }
 
-export function readStoredValue(key: string, fallbackValue: string): string {
-  const value = localStorage.getItem(key)?.trim();
-  if (!value) {
-    return fallbackValue;
-  }
-  return value;
-}
-
 export function readStoredJson<T>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
@@ -59,13 +51,6 @@ export function coerceStringArray(value: unknown): string[] {
     return [];
   }
   return value.filter((item): item is string => typeof item === 'string');
-}
-
-export function coerceNumberArray(value: unknown): number[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.filter((item): item is number => typeof item === 'number' && Number.isFinite(item));
 }
 
 export function coerceNumber(value: unknown, fallbackValue: number): number {

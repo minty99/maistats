@@ -122,8 +122,7 @@ npm run test:maistats
   over running package-local commands directly.
 - The frontend expects two origins: shared song database and per-user record
   collector. Keep that separation visible in UI and configuration.
-- `RECORD_COLLECTOR_SERVER_URL` is only a default. Users can override the
-  collector URL in Settings/local storage.
+- Users set their own collector URL in Settings (stored in local storage).
 - After meaningful UI changes, run the frontend checks and visually verify the
   affected screen when practical.
 
