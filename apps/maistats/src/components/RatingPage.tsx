@@ -7,7 +7,6 @@ import { SongRecordCard } from './SongRecordCard';
 
 interface RatingPageProps {
   sidebarTopContent?: ReactNode;
-  songInfoUrl: string;
   ratingTotal: number;
   newRatingTotal: number;
   oldRatingTotal: number;
@@ -58,13 +57,11 @@ function RatingCardSection({
   title,
   summary,
   rows,
-  songInfoUrl,
   onOpenHistory,
 }: {
   title: string;
   summary: string;
   rows: ScoreRow[];
-  songInfoUrl: string;
   onOpenHistory: (row: ScoreRow) => void;
 }) {
   return (
@@ -80,7 +77,6 @@ function RatingCardSection({
           <SongRecordCard
             key={row.key}
             row={row}
-            songInfoUrl={songInfoUrl}
             topLeft={`#${index + 1}`}
             topRight={formatVersionLabel(row.version)}
             onOpenHistory={onOpenHistory}
@@ -93,7 +89,6 @@ function RatingCardSection({
 
 export function RatingPage({
   sidebarTopContent,
-  songInfoUrl,
   newRatingTotal,
   oldRatingTotal,
   newRows,
@@ -144,14 +139,12 @@ export function RatingPage({
           title="NEW"
           summary={newSummary}
           rows={newRows}
-          songInfoUrl={songInfoUrl}
           onOpenHistory={onOpenHistory}
         />
         <RatingCardSection
           title="OLD"
           summary={oldSummary}
           rows={oldRows}
-          songInfoUrl={songInfoUrl}
           onOpenHistory={onOpenHistory}
         />
       </div>

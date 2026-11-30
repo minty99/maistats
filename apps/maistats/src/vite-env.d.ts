@@ -15,7 +15,6 @@ declare module 'plotly.js-dist-min' {
 
 interface ImportMetaEnv {
   readonly SONG_DATABASE_URL?: string;
-  readonly RECORD_COLLECTOR_SERVER_URL?: string;
 }
 
 interface ImportMeta {

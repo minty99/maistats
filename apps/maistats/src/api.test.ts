@@ -3,10 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   describeRecordCollectorVersionStatus,
   LocalizedApiError,
-  buildCoverUrl,
   fetchExplorerPayload,
   fetchRecordCollectorVersionStatus,
-  fetchAllSongMetadata,
   formatApiErrorMessage,
 } from './api';
 import { APP_VERSION, isMinorOrMoreOutdated, parseSemanticVersion } from './version';
@@ -31,12 +29,6 @@ describe('formatApiErrorMessage', () => {
     expect(formatApiErrorMessage(new Error('network down'), vi.fn())).toBe('network down');
   });
 
-  it('builds static cover URLs', () => {
-    expect(buildCoverUrl('https://maimai-charts.muhwan.dev/', 'cover name.png')).toBe(
-      'https://maimai-charts.muhwan.dev/cover/cover%20name.png',
-    );
-  });
-
   it('parses song metadata from data.json', async () => {
     vi.stubGlobal(
       'fetch',
@@ -49,7 +41,7 @@ describe('formatApiErrorMessage', () => {
                 title: 'Song A',
                 genre: 'maimai',
                 artist: 'Artist A',
-                imageName: 'a.png',
+                jacketUrl: 'https://maimaidx-eng.com/maimai-mobile/img/Music/a.png',
                 aliases: { en: ['Alias A'] },
                 sheets: [
                   {
@@ -69,12 +61,12 @@ describe('formatApiErrorMessage', () => {
       ),
     );
 
-    const metadata = await fetchAllSongMetadata('https://maimai-charts.muhwan.dev');
+    const { songMetadata: metadata } = await fetchExplorerPayload('https://maimai-charts.muhwan.dev', '');
     const song = metadata.get(JSON.stringify(['Song A', 'maimai', 'Artist A']));
 
     expect(song).toMatchObject({
       title: 'Song A',
-      image_name: 'a.png',
+      jacket_url: 'https://maimaidx-eng.com/maimai-mobile/img/Music/a.png',
     });
     expect(song?.sheets[0]).toMatchObject({
       chart_type: 'DX',
@@ -94,7 +86,7 @@ describe('formatApiErrorMessage', () => {
                 title: 'Song A',
                 genre: 'maimai',
                 artist: 'Artist A',
-                imageName: 'a.png',
+                jacketUrl: 'https://maimaidx-eng.com/maimai-mobile/img/Music/a.png',
                 aliases: {},
                 sheets: [
                   {

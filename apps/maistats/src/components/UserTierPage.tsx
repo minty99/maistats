@@ -48,7 +48,6 @@ interface UserTierConversionLine {
 
 interface UserTierPageProps {
   sidebarTopContent?: ReactNode;
-  songInfoUrl: string;
   groups: UserTierGroup[];
   conversions: RaveilleUserTierConversionEntry[];
   isLoading: boolean;
@@ -317,12 +316,10 @@ function buildUserTierGroupSummary(rows: UserTierSongRow[]): UserTierGroupSummar
 
 function UserTierSongCard({
   item,
-  songInfoUrl,
   displayMode,
   onOpenHistory,
 }: {
   item: UserTierSongRow;
-  songInfoUrl: string;
   displayMode: UserTierDisplayMode;
   onOpenHistory: (row: ScoreRow) => void;
 }) {
@@ -345,8 +342,7 @@ function UserTierSongCard({
       <div className={`user-tier-song-stage ${toneClass}`}>
         <div className="user-tier-song-jacket-wrap">
           <Jacket
-            songInfoUrl={songInfoUrl}
-            imageName={row.imageName}
+            jacketUrl={row.jacketUrl}
             title={row.title}
             className="user-tier-song-jacket"
           />
@@ -367,7 +363,6 @@ function UserTierSongCard({
 
 export function UserTierPage({
   sidebarTopContent,
-  songInfoUrl,
   groups,
   conversions,
   isLoading,
@@ -610,7 +605,6 @@ export function UserTierPage({
                             <UserTierSongCard
                               key={item.key}
                               item={item}
-                              songInfoUrl={songInfoUrl}
                               displayMode={displayMode}
                               onOpenHistory={onOpenHistory}
                             />

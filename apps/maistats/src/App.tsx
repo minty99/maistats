@@ -1694,7 +1694,6 @@ function App() {
               daysMax={daysMax}
               setDaysMax={setDaysMax}
               filteredScoreRows={filteredScoreRows}
-              songInfoUrl={songInfoUrl}
               onOpenSongDetail={handleOpenSongDetail}
               onOpenHistory={handleOpenHistory}
               scoreSortKey={scoreSortKey}
@@ -1736,7 +1735,6 @@ function App() {
               selectedPlaylogDayCreditCount={selectedPlaylogDayCreditCount}
               selectedPlaylogDaySongCount={selectedPlaylogDaySongCount}
               filteredPlaylogRows={filteredPlaylogRows}
-              songInfoUrl={songInfoUrl}
               getSongDetailTarget={getPlaylogSongDetailTarget}
               canOpenHistory={canOpenPlaylogHistory}
               onOpenSongDetail={handleOpenSongDetail}
@@ -1751,7 +1749,6 @@ function App() {
             {loadingErrorMessage ? <section className="error-banner">{t('common.error')}: {loadingErrorMessage}</section> : null}
             <RatingPage
               sidebarTopContent={desktopSidebarTopContent}
-              songInfoUrl={songInfoUrl}
               ratingTotal={ratingTotal}
               newRatingTotal={newRatingTotal}
               oldRatingTotal={oldRatingTotal}
@@ -1765,7 +1762,6 @@ function App() {
             {loadingErrorMessage ? <section className="error-banner">{t('common.error')}: {loadingErrorMessage}</section> : null}
             <UserTierPage
               sidebarTopContent={desktopSidebarTopContent}
-              songInfoUrl={songInfoUrl}
               groups={userTierGroups}
               conversions={userTierConversions}
               isLoading={isLoading}
@@ -1775,7 +1771,6 @@ function App() {
         ) : activePage === 'plot' ? (
           <PlotPage
             sidebarTopContent={desktopSidebarTopContent}
-            songInfoUrl={songInfoUrl}
             scoreRecords={scoreRecords}
             songMetadata={songMetadata}
             userTierGroups={userTierGroups}
@@ -1808,7 +1803,6 @@ function App() {
         selectedDetailArtist={selectedDetailSong?.artist ?? null}
         selectedDetailAliases={selectedDetailSong?.aliases ?? null}
         selectedDetailRows={selectedDetailRows}
-        songInfoUrl={songInfoUrl}
         recordCollectorUrl={recordCollectorUrl}
         onRefreshSongScores={handleRefreshSongScores}
         onClose={closeSongDetail}
@@ -1818,7 +1812,6 @@ function App() {
         historyPoints={selectedHistoryPoints}
         isLoading={isPlaylogsLoading}
         loadingErrorMessage={playlogLoadingErrorMessage}
-        songInfoUrl={songInfoUrl}
         onClose={closeHistory}
       />
     </div>

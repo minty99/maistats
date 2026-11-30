@@ -8,22 +8,17 @@ name = "maistats-discord-bot"
 path = "src/main.rs"
 
 [dependencies]
-ab_glyph = "0.2.32"
 base64 = "0.22.1"
 dotenvy = { workspace = true }
 eyre = { workspace = true }
-image = "0.25.9"
-imageproc = "0.25.0"
 maimai-client = { path = "../crates/maimai-client" }
 models = { path = "../crates/models" }
-ordered-float = { workspace = true }
 poise = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json.workspace = true
 sqlx.workspace = true
-strsim = { workspace = true }
 time = { workspace = true, features = ["local-offset"] }
 tokio = { workspace = true }
 tracing = { workspace = true }

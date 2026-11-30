@@ -14,11 +14,11 @@ export function HomeFooter() {
           {t('home.footer.aliasesTail')}
         </li>
         <li>
-          {t('home.footer.parsing')}
-          <a href="https://github.com/zetaraku/arcade-songs-fetch" target="_blank" rel="noreferrer">
-            arcade-songs-fetch
+          {t('home.footer.data')}
+          <a href="https://maimai.shiftpsh.com/" target="_blank" rel="noreferrer">
+            maishift
           </a>
-          {t('home.footer.parsingTail')}
+          {t('home.footer.dataTail')}
         </li>
         <li>
           {t('home.footer.source')}
@@ -49,6 +49,7 @@ export function HomeFooter() {
         </a>
         {t('home.footer.copyrightD')}
       </p>
+      <p className="home-footer-copyright">{t('home.footer.unofficial')}</p>
     </footer>
   );
 }

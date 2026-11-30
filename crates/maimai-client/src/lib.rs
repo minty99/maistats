@@ -75,7 +75,7 @@ pub struct SongMetadata {
     pub diff_category: DifficultyCategory,
     pub level: Option<String>,
     pub internal_level: Option<f32>,
-    pub image_name: Option<String>,
+    pub jacket_url: Option<String>,
     pub version: Option<String>,
     pub genre: String,
     pub artist: String,
@@ -99,7 +99,8 @@ pub struct SongCatalogSong {
     pub title: String,
     pub genre: String,
     pub artist: String,
-    pub image_name: Option<String>,
+    /// SEGA jacket URL from maishift; link as-is, never re-host.
+    pub jacket_url: Option<String>,
     pub aliases: SongAliases,
     pub sheets: Vec<SongCatalogSheet>,
 }
@@ -178,28 +179,6 @@ pub struct MaishiftStats {
     pub schema_version: u32,
     pub rating_ranges: Vec<MaishiftRatingRange>,
     pub charts: Vec<MaishiftChart>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SongMetadataSearchRequest {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub genre: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub artist: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub chart_type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub diff_category: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub limits: Option<usize>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SongMetadataSearchResponse {
-    pub total: usize,
-    pub items: Vec<SongMetadata>,
 }
 
 #[derive(Debug, Clone)]
@@ -303,7 +282,7 @@ fn convert_song_catalog(database: models::SongDatabase) -> Result<Vec<SongCatalo
                 title: song.title,
                 genre: song.genre.to_string(),
                 artist: song.artist,
-                image_name: song.image_name,
+                jacket_url: song.jacket_url,
                 aliases: song.aliases,
                 sheets,
             })
@@ -451,80 +430,8 @@ impl SongDatabaseClient {
         Ok(stats)
     }
 
-    pub fn cover_url(&self, image_name: &str) -> String {
-        format!(
-            "{}/cover/{}",
-            self.base_url,
-            urlencoding::encode(image_name)
-        )
-    }
-
-    pub async fn search_song_metadata(
-        &self,
-        request: &SongMetadataSearchRequest,
-    ) -> Result<SongMetadataSearchResponse> {
-        let songs = self.list_song_catalog().await?;
-        let mut items = Vec::new();
-
-        for song in songs {
-            let matches_song = request
-                .title
-                .as_deref()
-                .is_none_or(|title| song.title == title)
-                && request
-                    .genre
-                    .as_deref()
-                    .is_none_or(|genre| song.genre == genre)
-                && request
-                    .artist
-                    .as_deref()
-                    .is_none_or(|artist| song.artist == artist);
-
-            if !matches_song {
-                continue;
-            }
-
-            for sheet in song.sheets {
-                if request
-                    .chart_type
-                    .as_deref()
-                    .is_some_and(|chart_type| sheet.chart_type.as_str() != chart_type)
-                {
-                    continue;
-                }
-                if request
-                    .diff_category
-                    .as_deref()
-                    .is_some_and(|diff_category| sheet.diff_category.as_str() != diff_category)
-                {
-                    continue;
-                }
-
-                items.push(SongMetadata {
-                    title: song.title.clone(),
-                    chart_type: sheet.chart_type,
-                    diff_category: sheet.diff_category,
-                    level: Some(sheet.level.clone()),
-                    internal_level: sheet.internal_level,
-                    image_name: song.image_name.clone(),
-                    version: sheet.version.clone(),
-                    genre: song.genre.clone(),
-                    artist: song.artist.clone(),
-                    aliases: song.aliases.clone(),
-                    region: sheet.region.clone(),
-                });
-            }
-        }
-
-        let total = items.len();
-
-        if let Some(limit) = request.limits {
-            items.truncate(limit);
-        }
-
-        Ok(SongMetadataSearchResponse { total, items })
-    }
-
+    /// Looks up one chart by exact song identity. Several matches mean the
+    /// song database is ambiguous, which is reported as an error.
     pub async fn find_song_metadata(
         &self,
         title: &str,
@@ -533,24 +440,38 @@ impl SongDatabaseClient {
         chart_type: ChartType,
         diff_category: DifficultyCategory,
     ) -> Result<Option<SongMetadata>> {
-        let response = self
-            .search_song_metadata(&SongMetadataSearchRequest {
-                title: Some(title.to_string()),
-                genre: Some(genre.to_string()),
-                artist: Some(artist.to_string()),
-                chart_type: Some(chart_type.as_str().to_string()),
-                diff_category: Some(diff_category.as_str().to_string()),
-                limits: Some(2),
-            })
-            .await?;
+        let songs = self.list_song_catalog().await?;
+        let mut matches = songs
+            .iter()
+            .filter(|song| song.title == title && song.genre == genre && song.artist == artist)
+            .flat_map(|song| {
+                song.sheets
+                    .iter()
+                    .filter(|sheet| {
+                        sheet.chart_type == chart_type && sheet.diff_category == diff_category
+                    })
+                    .map(move |sheet| SongMetadata {
+                        title: song.title.clone(),
+                        chart_type: sheet.chart_type,
+                        diff_category: sheet.diff_category,
+                        level: Some(sheet.level.clone()),
+                        internal_level: sheet.internal_level,
+                        jacket_url: song.jacket_url.clone(),
+                        version: sheet.version.clone(),
+                        genre: song.genre.clone(),
+                        artist: song.artist.clone(),
+                        aliases: song.aliases.clone(),
+                        region: sheet.region.clone(),
+                    })
+            });
 
-        if response.total > 1 {
+        let found = matches.next();
+        if matches.next().is_some() {
             return Err(eyre::eyre!(
                 "song metadata search returned multiple rows for exact identity: {title} / {genre} / {artist} [{chart_type} {diff_category}]"
             ));
         }
-
-        Ok(response.items.into_iter().next())
+        Ok(found)
     }
 }
 

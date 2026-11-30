@@ -16,7 +16,6 @@ pub use parser_models::{
 };
 pub use song_catalog::{
     SongAliases, SongCatalog, SongCatalogChart, SongCatalogSong, SongChartRegion, SongDatabase,
-    SongInternalLevelIndex,
 };
 pub use storage_models::{StoredPlayRecord, StoredScoreEntry};
 pub use versioning::{VersionApiResponse, is_minor_or_more_outdated};

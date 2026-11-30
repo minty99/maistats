@@ -1,29 +1,25 @@
 import { useEffect, useState } from 'react';
 
-import { buildCoverUrl } from '../api';
-
 interface JacketProps {
-  songInfoUrl: string;
-  imageName: string | null;
+  jacketUrl: string | null;
   title: string;
   className?: string;
 }
 
-export function Jacket({ songInfoUrl, imageName, title, className }: JacketProps) {
+export function Jacket({ jacketUrl, title, className }: JacketProps) {
   const jacketClassName = ['jacket', className].filter(Boolean).join(' ');
   const jacketFrameClassName = ['jacket-frame', className ? `${className}-frame` : null]
     .filter(Boolean)
     .join(' ');
-  const coverUrl = imageName ? buildCoverUrl(songInfoUrl, imageName) : null;
   const [hasLoaded, setHasLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
     setHasLoaded(false);
     setHasError(false);
-  }, [coverUrl]);
+  }, [jacketUrl]);
 
-  if (!imageName || hasError) {
+  if (!jacketUrl || hasError) {
     return <div className={`${jacketClassName} fallback`}>{title.slice(0, 1).toUpperCase()}</div>;
   }
 
@@ -34,7 +30,7 @@ export function Jacket({ songInfoUrl, imageName, title, className }: JacketProps
       ) : null}
       <img
         className={`${jacketClassName} jacket-image${hasLoaded ? ' loaded' : ''}`}
-        src={coverUrl ?? undefined}
+        src={jacketUrl}
         alt={`${title} jacket`}
         loading="lazy"
         decoding="async"

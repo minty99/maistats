@@ -9,8 +9,6 @@ path = "src/main.rs"
 
 [dependencies]
 axum = { workspace = true }
-chrono = { workspace = true }
-chrono-tz = { workspace = true }
 cookie_store = { workspace = true }
 dotenvy = { workspace = true }
 eyre = { workspace = true }

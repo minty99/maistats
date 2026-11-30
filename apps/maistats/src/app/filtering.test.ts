@@ -34,7 +34,7 @@ function buildPlaylogRow(key: string, overrides: Partial<PlaylogRow> = {}): Play
     rating: 15,
     creditId: 1,
     isNewRecord: true,
-    imageName: null,
+    jacketUrl: null,
     ...overrides,
   };
 }
@@ -62,7 +62,7 @@ function buildScoreRow(key: string, overrides: Partial<ScoreRow> = {}): ScoreRow
     internalLevel: 14.7,
     isInternalLevelEstimated: false,
     version: 'BUDDiES',
-    imageName: null,
+    jacketUrl: null,
     latestPlayedAtUnix: 100,
     latestPlayedAtLabel: null,
     daysSinceLastPlayed: 1,

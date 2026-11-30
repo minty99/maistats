@@ -62,22 +62,6 @@ export interface ScoreApiResponse {
   play_count?: number | null;
 }
 
-export interface SongDetailScoreApiResponse {
-  title: string;
-  genre: string;
-  artist: string;
-  chart_type: ChartType;
-  diff_category: DifficultyCategory;
-  achievement_x10000?: number | null;
-  rank?: ScoreRank | null;
-  fc?: FcStatus | null;
-  sync?: SyncStatus | null;
-  dx_score?: number | null;
-  dx_score_max?: number | null;
-  last_played_at?: string | null;
-  play_count?: number | null;
-}
-
 export interface SongDetailUserTier {
   label: string;
   value: string;
@@ -90,7 +74,7 @@ export interface SongDetailRow {
   genre: string;
   artist: string;
   aliases: SongAliases;
-  imageName: string | null;
+  jacketUrl: string | null;
   chartType: ChartType;
   difficulty: DifficultyCategory;
   level: string | null;
@@ -150,13 +134,9 @@ export interface SongInfoResponse {
   title: string;
   genre: string;
   artist: string;
-  image_name: string | null;
+  jacket_url: string | null;
   aliases: SongAliases;
   sheets: SongSheetResponse[];
-}
-
-export interface SongInfoListResponse {
-  songs: SongInfoResponse[];
 }
 
 export interface SongDatabaseChartResponse {
@@ -172,7 +152,8 @@ export interface SongDatabaseSongResponse {
   title: string;
   genre: string;
   artist: string;
-  imageName?: string | null;
+  /** SEGA jacket URL from maishift; link as-is, never re-host. */
+  jacketUrl?: string | null;
   aliases?: SongAliases;
   sheets: SongDatabaseChartResponse[];
 }
@@ -240,7 +221,7 @@ export interface ScoreRow {
   internalLevel: number | null;
   isInternalLevelEstimated: boolean;
   version: string | null;
-  imageName: string | null;
+  jacketUrl: string | null;
   latestPlayedAtUnix: number | null;
   latestPlayedAtLabel: string | null;
   daysSinceLastPlayed: number | null;
@@ -281,5 +262,5 @@ export interface PlaylogRow {
   rating: number | null;
   creditId: number | null;
   isNewRecord: boolean;
-  imageName: string | null;
+  jacketUrl: string | null;
 }

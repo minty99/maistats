@@ -7,13 +7,6 @@ export function formatPercent(value: number | null, digits = 4): string {
   return `${value.toFixed(digits)}%`;
 }
 
-export function formatRatio(value: number | null): string {
-  if (value === null) {
-    return '-';
-  }
-  return `${(value * 100).toFixed(2)}%`;
-}
-
 export function formatNumber(value: number | null, locale: string): string;
 export function formatNumber(value: number | null, locale?: string): string {
   if (value === null) {
