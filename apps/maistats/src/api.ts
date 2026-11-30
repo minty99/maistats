@@ -219,7 +219,7 @@ function toSongInfoResponse(song: SongDatabaseResponse['songs'][number]): SongIn
     title: song.title,
     genre: song.genre,
     artist: song.artist,
-    image_name: song.imageName ?? null,
+    jacket_url: song.jacketUrl ?? null,
     aliases: song.aliases ?? {},
     sheets: song.sheets.map((sheet: SongDatabaseChartResponse) => ({
       chart_type: parseChartType(sheet.type),
@@ -285,19 +285,6 @@ async function fetchRaveilleUserTiers(
   );
 }
 
-export async function fetchAllSongMetadata(
-  songDatabaseBaseUrl: string,
-  signal?: AbortSignal,
-): Promise<Map<string, SongInfoResponse>> {
-  const songDatabaseBase = normalizeBaseUrl(songDatabaseBaseUrl);
-  if (!songDatabaseBase) {
-    return new Map();
-  }
-
-  const response = await fetchSongDatabase(songDatabaseBase, signal);
-  return indexSongMetadata(response.songs.map(toSongInfoResponse));
-}
-
 export async function fetchExplorerPayload(
   songDatabaseBaseUrl: string,
   recordCollectorBaseUrl: string,
@@ -322,18 +309,6 @@ export async function fetchExplorerPayload(
     versions: songDatabase ? deriveSongVersions(songs) : null,
     playerProfile,
   };
-}
-
-export async function fetchRatedScores(
-  recordCollectorBaseUrl: string,
-  signal?: AbortSignal,
-): Promise<ScoreApiResponse[]> {
-  const recordBase = normalizeBaseUrl(recordCollectorBaseUrl);
-  if (!recordBase) {
-    throw new LocalizedApiError('api.recordCollectorRequired');
-  }
-
-  return getJson<ScoreApiResponse[]>(`${recordBase}/api/scores/rated`, signal);
 }
 
 export async function fetchRecentPlaylogs(
@@ -363,9 +338,6 @@ export async function fetchCollectorLogs(
   );
 }
 
-export function buildCoverUrl(songDatabaseBaseUrl: string, imageName: string): string {
-  return `${normalizeBaseUrl(songDatabaseBaseUrl)}/cover/${encodeURIComponent(imageName)}`;
-}
 
 export interface PlayerProfile {
   user_name: string;

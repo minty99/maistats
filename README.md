@@ -7,8 +7,9 @@ collector.
 
 ## How It Fits Together
 
-- `maistats-song-info` builds the shared song database: titles, aliases,
-  chart metadata, internal levels, and jacket assets.
+- `maistats-song-info` builds the shared song database from the
+  [maishift API](https://maimai.shiftpsh.com/developers): titles, aliases,
+  chart metadata, internal levels, and jacket URLs.
 - `maistats-record-collector` is the per-user service. It logs in with one SEGA
   ID, stores records in local SQLite, and exposes APIs used by the web app and
   Discord bot.
@@ -46,7 +47,8 @@ The intended deployment model is:
 - Rust stable
 - Node.js 20+
 - npm
-- A SEGA ID account for collector or song database generation
+- A SEGA ID account for the record collector
+- A maishift API key for song database and statistics generation
 - A Discord bot token if running the Discord bot
 
 ## Configuration
@@ -61,9 +63,7 @@ Important groups:
 
 - Record collector: `SEGA_ID`, `SEGA_PASSWORD`,
   `RECORD_COLLECTOR_PORT`, `DATA_DIR`, `DATABASE_URL`
-- Song database: `SONG_DATA_PATH`
-- Song database authenticated source: `MAIMAI_INTL_SEGA_ID`,
-  `MAIMAI_INTL_SEGA_PASSWORD`, `USER_AGENT`
+- Song database: `SONG_DATA_PATH`, `MAISHIFT_API_KEY`
 - Discord bot: `DISCORD_BOT_TOKEN`, `DISCORD_DEV_USER_ID`,
   `SONG_DATABASE_URL`, `DISCORD_BOT_DATABASE_URL`
 - Song database publishing: R2 credentials and public base URL
@@ -162,8 +162,8 @@ slash commands.
 
 - Record collector SQLite: usually `data/maimai.sqlite3`
 - Discord bot SQLite: usually `data/maistats-discord-bot.sqlite3`
-- Song database output: usually `data/song_data/data.json` and
-  `data/song_data/cover/`
+- Song database output: usually `data/song_data/data.json`. Jackets are
+  linked from SEGA's servers through `jacketUrl` and are not re-hosted.
 - Runtime cookies: temporary process-local files outside committed source
 
 Do not commit `.env`, `data/`, generated databases, cookies, or private crawl
@@ -190,6 +190,10 @@ npm run test:maistats
 
 - `maistats-song-info` is validated in CI and published by the scheduled
   `Song Database` workflow when the required secrets are configured.
+- `scripts/collect_maishift_stats.py` is published to R2 as
+  `maishift_stats.json` by the scheduled `maishift Statistics` workflow. Batch
+  jobs call maishift and publish to R2 so the frontend and bot never call it
+  directly; keep `MAISHIFT_API_KEY` in CI secrets only.
 - `maistats-record-collector` and `maistats-discord-bot` are built as Docker
   images by the GHCR workflow.
 - `apps/maistats` is validated separately by the frontend workflow and is

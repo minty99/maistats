@@ -20,7 +20,6 @@ interface SongDetailModalProps {
   selectedDetailArtist: string | null;
   selectedDetailAliases: SongAliases | null;
   selectedDetailRows: SongDetailRow[];
-  songInfoUrl: string;
   recordCollectorUrl: string;
   onRefreshSongScores: (target: SongDetailTarget) => Promise<void>;
   onClose: () => void;
@@ -32,7 +31,6 @@ export function SongDetailModal({
   selectedDetailArtist,
   selectedDetailAliases,
   selectedDetailRows,
-  songInfoUrl,
   recordCollectorUrl,
   onRefreshSongScores,
   onClose,
@@ -44,7 +42,7 @@ export function SongDetailModal({
     () => new Set(),
   );
 
-  const imageName = selectedDetailRows[0]?.imageName ?? null;
+  const jacketUrl = selectedDetailRows[0]?.jacketUrl ?? null;
   const englishAliases = aliasValues(selectedDetailAliases, 'en');
   const koreanAliases = aliasValues(selectedDetailAliases, 'ko');
   const canRefresh =
@@ -161,8 +159,7 @@ export function SongDetailModal({
           <div className="detail-header">
             <div className="detail-song-summary">
               <Jacket
-                songInfoUrl={songInfoUrl}
-                imageName={imageName}
+                jacketUrl={jacketUrl}
                 title={selectedDetailTitle}
                 className="detail-jacket"
               />

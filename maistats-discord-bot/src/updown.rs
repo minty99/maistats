@@ -36,7 +36,7 @@ const REACTION_UP: &str = "⬆️";
 #[derive(Debug, Clone)]
 struct UpdownCandidate {
     title: String,
-    image_name: Option<String>,
+    jacket_url: Option<String>,
     version: Option<String>,
     chart_type: ChartType,
     diff_category: DifficultyCategory,
@@ -522,7 +522,7 @@ fn append_internal_level_candidates(
             .or_default()
             .push(UpdownCandidate {
                 title: song.title.clone(),
-                image_name: song.image_name.clone(),
+                jacket_url: song.jacket_url.clone(),
                 version: sheet.version.clone(),
                 chart_type: sheet.chart_type,
                 diff_category: sheet.diff_category,
@@ -567,7 +567,7 @@ fn append_user_tier_candidates(
             .or_default()
             .push(UpdownCandidate {
                 title: song.title.clone(),
-                image_name: song.image_name.clone(),
+                jacket_url: song.jacket_url.clone(),
                 version: sheet.version.clone(),
                 chart_type: sheet.chart_type,
                 diff_category: sheet.diff_category,
@@ -661,7 +661,7 @@ fn build_maishift_candidate_pools(
                 chart_stats.total,
                 UpdownCandidate {
                     title: song.title.clone(),
-                    image_name: song.image_name.clone(),
+                    jacket_url: song.jacket_url.clone(),
                     version: sheet.version.clone(),
                     chart_type: sheet.chart_type,
                     diff_category: sheet.diff_category,
@@ -882,8 +882,8 @@ fn build_pick_embed(data: &BotData, candidate: &UpdownCandidate) -> serenity::Cr
          {achievement} • {rank} • {fc} • {sync}\n\
          {meta}"
     ));
-    if let Some(image_name) = candidate.image_name.as_deref() {
-        embed = embed.thumbnail(data.song_database_client.cover_url(image_name));
+    if let Some(jacket_url) = candidate.jacket_url.as_deref() {
+        embed = embed.thumbnail(jacket_url);
     }
     embed
 }

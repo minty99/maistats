@@ -160,7 +160,9 @@ pub(crate) async fn how_to_use(ctx: Context<'_>) -> Result<(), Error> {
                 "maistats helps you collect and manage your personal maimai records over time.\n\n\
                 Open `https://maistats.muhwan.dev` to see how to set up your own record collector.\n\
                 Once your collector is ready, connect it to this bot with `/register <url>`.\n\n\
-                After registering, you can use commands like `/mai-score`, `/mai-recent`, `/mai-song-info`, `/mai-today`, and `/mai-updown` with your own data.",
+                After registering, you can use commands like `/mai-score`, `/mai-recent`, `/mai-song-info`, `/mai-today`, and `/mai-updown` with your own data.\n\n\
+                Song data, chart constants and statistics come from maishift (https://maimai.shiftpsh.com). \
+                maistats is an unofficial app not affiliated with SEGA.",
             ),
         ),
     )
@@ -366,7 +368,7 @@ pub(crate) async fn mai_score(
         .map(|score| score.title.as_str())
         .unwrap_or(requested_title);
     let mut has_rows = false;
-    let mut first_image_name = None::<String>;
+    let mut first_jacket_url = None::<String>;
     let mut desc_blocks: Vec<String> = Vec::new();
 
     for score in &detailed_scores {
@@ -405,8 +407,8 @@ pub(crate) async fn mai_score(
             .collect::<Vec<_>>()
             .join(" • ");
 
-        if first_image_name.is_none() {
-            first_image_name = metadata.and_then(|m| m.image_name);
+        if first_jacket_url.is_none() {
+            first_jacket_url = metadata.and_then(|m| m.jacket_url);
         }
 
         let chart_line =
@@ -422,8 +424,8 @@ pub(crate) async fn mai_score(
     }
 
     let mut embed = embed_base(embed_title).description(desc_blocks.join("\n\n"));
-    if let Some(ref image_name) = first_image_name {
-        embed = embed.thumbnail(ctx.data().song_database_client.cover_url(image_name));
+    if let Some(ref jacket_url) = first_jacket_url {
+        embed = embed.thumbnail(jacket_url);
     }
 
     ctx.send(CreateReply {
@@ -485,8 +487,8 @@ pub(crate) async fn mai_song_info(
         song.sheets
             .sort_by_key(|sheet| (sheet.chart_type.as_u8(), sheet.diff_category.as_u8()));
         let mut embed = build_song_info_embed(&song);
-        if let Some(image_name) = song.image_name.as_deref() {
-            embed = embed.thumbnail(ctx.data().song_database_client.cover_url(image_name));
+        if let Some(jacket_url) = song.jacket_url.as_deref() {
+            embed = embed.thumbnail(jacket_url);
         }
         embeds.push(embed);
     }
@@ -641,14 +643,14 @@ pub(crate) async fn mai_recent(ctx: Context<'_>) -> Result<(), Error> {
             )),
             _ => None,
         };
-        let image_name = metadata.as_ref().and_then(|m| m.image_name.clone());
+        let jacket_url = metadata.as_ref().and_then(|m| m.jacket_url.clone());
         records.push(RecentRecordView {
             track: record.track.map(|t| t as i64),
             played_at: record.played_at,
             title: record.title,
             chart_type: record.chart_type,
             diff_category: record.diff_category,
-            image_name,
+            jacket_url,
             level: metadata.as_ref().and_then(|m| m.level.clone()),
             internal_level,
             rating_points,
@@ -660,13 +662,7 @@ pub(crate) async fn mai_recent(ctx: Context<'_>) -> Result<(), Error> {
         });
     }
 
-    let embeds = build_mai_recent_embeds(
-        &display_name,
-        &records,
-        None,
-        &ctx.data().status_emojis,
-        &ctx.data().song_database_client,
-    );
+    let embeds = build_mai_recent_embeds(&display_name, &records, None, &ctx.data().status_emojis);
 
     ctx.send(CreateReply {
         embeds,
@@ -1370,8 +1366,8 @@ async fn send_no_records_found_reply(
         .sheets
         .sort_by_key(|sheet| (sheet.chart_type.as_u8(), sheet.diff_category.as_u8()));
     let mut info_embed = build_song_info_embed(&info_song);
-    if let Some(image_name) = info_song.image_name.as_deref() {
-        info_embed = info_embed.thumbnail(ctx.data().song_database_client.cover_url(image_name));
+    if let Some(jacket_url) = info_song.jacket_url.as_deref() {
+        info_embed = info_embed.thumbnail(jacket_url);
     }
 
     ctx.send(CreateReply {
@@ -1779,7 +1775,7 @@ mod tests {
             title: title.to_string(),
             genre: "POPS & ANIME".to_string(),
             artist: "Composer".to_string(),
-            image_name: None,
+            jacket_url: None,
             aliases: SongAliases {
                 en: vec![alias.to_string()],
                 ko: Vec::new(),

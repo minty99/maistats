@@ -13,7 +13,6 @@ interface ScoreHistoryModalProps {
   historyPoints: ScoreHistoryPoint[];
   isLoading: boolean;
   loadingErrorMessage: string | null;
-  songInfoUrl: string;
   onClose: () => void;
 }
 
@@ -152,7 +151,6 @@ export function ScoreHistoryModal({
   historyPoints,
   isLoading,
   loadingErrorMessage,
-  songInfoUrl,
   onClose,
 }: ScoreHistoryModalProps) {
   const { locale, t } = useI18n();
@@ -323,8 +321,7 @@ export function ScoreHistoryModal({
           <div className="detail-header">
             <div className="detail-song-summary">
               <Jacket
-                songInfoUrl={songInfoUrl}
-                imageName={selectedHistoryRow.imageName}
+                jacketUrl={selectedHistoryRow.jacketUrl}
                 title={selectedHistoryRow.title}
                 className="detail-jacket"
               />

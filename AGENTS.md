@@ -12,7 +12,7 @@ constraints, and validation. Human-facing overview belongs in `README.md`.
   logs in to `maimaidx-eng.com`, stores personal records in SQLite, and exposes
   HTTP APIs for the frontend and Discord bot.
 - `maistats-song-info`: a Rust generator for shared static song metadata,
-  internal levels, aliases, and jacket assets.
+  internal levels, aliases, and jacket URLs, built from the maishift API.
 - `maistats-discord-bot`: a shared Rust/poise Discord bot. Each Discord user
   registers one collector URL; the bot keeps only that mapping and bot-local
   state.
@@ -33,6 +33,10 @@ constraints, and validation. Human-facing overview belongs in `README.md`.
 - Keep identifiers stable. Scores and playlogs intentionally use song identity
   fields plus chart/difficulty instead of unstable external IDs.
 - Use `eyre` (`eyre::Result`, `WrapErr`) for Rust error handling.
+- Follow the maishift Developer Terms: call the API only from batch jobs (CI)
+  and publish results to R2; never scrape maishift pages; link jacket URLs
+  as-is and never re-host jacket images; keep the maishift attribution and
+  unofficial-app notice visible in the frontend and bot.
 - Manage Rust dependencies with `cargo add` / `cargo remove`; avoid manual
   `Cargo.toml` dependency edits.
 - When using `gh`, try it with elevated permission.

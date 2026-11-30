@@ -27,34 +27,16 @@ on:
   workflow_dispatch:
 
 jobs:
-  check-maintenance-window:
+  validate:
     if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
     runs-on: ubuntu-latest
-    outputs:
-      in_window: ${{ steps.maintenance.outputs.in_window }}
-    steps:
-      - name: Check JST maintenance window
-        id: maintenance
-        run: |
-          hour=$(TZ=Asia/Tokyo date +%H)
-          if [ "$hour" -ge 4 ] && [ "$hour" -lt 7 ]; then
-            echo "Current JST hour is $hour; validate will be skipped during maimai maintenance window (04:00-07:00 JST)."
-            echo "in_window=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "in_window=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  validate:
-    needs: check-maintenance-window
-    if: ${{ needs.check-maintenance-window.outputs.in_window != 'true' }}
-    runs-on: ubuntu-latest
     env:
-      HAS_GENERATE_SECRETS: ${{ secrets.MAIMAI_INTL_SEGA_ID != '' && secrets.MAIMAI_INTL_SEGA_PASSWORD != '' && secrets.USER_AGENT != '' }}
+      HAS_GENERATE_SECRETS: ${{ secrets.MAISHIFT_API_KEY != '' }}
 
     steps:
       - name: Skip when required secrets are missing
         if: ${{ env.HAS_GENERATE_SECRETS != 'true' }}
-        run: echo "Skipping validation because required song database secrets are not configured."
+        run: echo "Skipping validation because MAISHIFT_API_KEY is not configured."
 
       - name: Checkout
         if: ${{ env.HAS_GENERATE_SECRETS == 'true' }}
@@ -72,10 +54,7 @@ jobs:
         if: ${{ env.HAS_GENERATE_SECRETS == 'true' }}
         env:
           SONG_DATA_PATH: /tmp/song_data
-          MAIMAI_INTL_SEGA_ID: ${{ secrets.MAIMAI_INTL_SEGA_ID }}
-          MAIMAI_INTL_SEGA_PASSWORD: ${{ secrets.MAIMAI_INTL_SEGA_PASSWORD }}
-          SKIP_COVER_DOWNLOAD: "true"
-          USER_AGENT: ${{ secrets.USER_AGENT }}
+          MAISHIFT_API_KEY: ${{ secrets.MAISHIFT_API_KEY }}
         run: cargo run -p maistats-song-info
 
       - name: Validate generated artifacts
@@ -89,7 +68,7 @@ jobs:
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     env:
-      HAS_PUBLISH_SECRETS: ${{ secrets.MAIMAI_INTL_SEGA_ID != '' && secrets.MAIMAI_INTL_SEGA_PASSWORD != '' && secrets.USER_AGENT != '' && secrets.R2_BUCKET_NAME != '' && secrets.R2_ENDPOINT != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' && secrets.R2_PUBLIC_BASE_URL != '' }}
+      HAS_PUBLISH_SECRETS: ${{ secrets.MAISHIFT_API_KEY != '' && secrets.R2_BUCKET_NAME != '' && secrets.R2_ENDPOINT != '' && secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' && secrets.R2_PUBLIC_BASE_URL != '' }}
 
     steps:
       - name: Skip when required secrets are missing
@@ -129,28 +108,11 @@ jobs:
           sudo "${workdir}/aws/install" --update
           aws --version
 
-      - name: Download existing covers from R2
-        if: ${{ env.HAS_PUBLISH_SECRETS == 'true' }}
-        env:
-          SONG_DATA_PATH: /tmp/song_data
-          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: |
-          mkdir -p "${SONG_DATA_PATH}/cover"
-          aws s3 sync \
-            "s3://${R2_BUCKET_NAME}/cover/" \
-            "${SONG_DATA_PATH}/cover/" \
-            --endpoint-url "${R2_ENDPOINT}"
-
       - name: Generate song database
         if: ${{ env.HAS_PUBLISH_SECRETS == 'true' }}
         env:
           SONG_DATA_PATH: /tmp/song_data
-          MAIMAI_INTL_SEGA_ID: ${{ secrets.MAIMAI_INTL_SEGA_ID }}
-          MAIMAI_INTL_SEGA_PASSWORD: ${{ secrets.MAIMAI_INTL_SEGA_PASSWORD }}
-          USER_AGENT: ${{ secrets.USER_AGENT }}
+          MAISHIFT_API_KEY: ${{ secrets.MAISHIFT_API_KEY }}
         run: cargo run -p maistats-song-info
 
       - name: Upload to R2

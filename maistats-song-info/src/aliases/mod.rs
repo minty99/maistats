@@ -1,6 +1,12 @@
+//! Song aliases: GCM-bot alias files keyed by title, plus identity-keyed
+//! overrides for titles that are blank or shared by several songs.
+
 use eyre::WrapErr;
-use models::SongAliases;
-use std::collections::HashMap;
+use models::{SongAliases, SongGenre};
+use serde::Deserialize;
+use std::collections::{HashMap, HashSet};
+
+use crate::catalog::SongIdentity;
 
 // The GCM-bot author granted permission to reuse these maimai alias files here.
 const GENERATED_EN_ALIAS_TSV: &str = include_str!("data/en_generated_aliases.tsv");
@@ -9,6 +15,76 @@ const EN_ALIAS_URL: &str =
     "https://raw.githubusercontent.com/lomotos10/GCM-bot/main/data/aliases/en/maimai.tsv";
 const KO_ALIAS_URL: &str =
     "https://raw.githubusercontent.com/lomotos10/GCM-bot/main/data/aliases/ko/maimai.tsv";
+const ALIAS_OVERRIDES_JSON: &str = include_str!("data/alias_overrides.json");
+
+#[derive(Debug, Default)]
+pub(crate) struct AliasSource {
+    by_title: HashMap<String, SongAliases>,
+    overrides: HashMap<SongIdentity, SongAliases>,
+    overridden_titles: HashSet<String>,
+}
+
+impl AliasSource {
+    /// Loads GCM-bot aliases (continuing without them if the fetch fails) and
+    /// the bundled identity overrides.
+    pub(crate) async fn load(client: &reqwest::Client) -> eyre::Result<Self> {
+        let by_title = fetch_song_aliases(client).await.unwrap_or_else(|err| {
+            tracing::warn!("failed to fetch song aliases; continuing without them: {err:#}");
+            HashMap::new()
+        });
+        Self::from_parts(by_title, ALIAS_OVERRIDES_JSON)
+    }
+
+    fn from_parts(
+        by_title: HashMap<String, SongAliases>,
+        overrides_json: &str,
+    ) -> eyre::Result<Self> {
+        #[derive(Deserialize)]
+        struct OverrideRow {
+            title: String,
+            genre: SongGenre,
+            artist: String,
+            aliases: SongAliases,
+        }
+
+        let rows = serde_json::from_str::<Vec<OverrideRow>>(overrides_json)
+            .wrap_err("parse alias_overrides.json")?;
+        let mut overrides = HashMap::new();
+        let mut overridden_titles = HashSet::new();
+        for row in rows {
+            let title = row.title.trim().to_string();
+            overridden_titles.insert(title.clone());
+            overrides.insert(
+                SongIdentity {
+                    title,
+                    genre: row.genre,
+                    artist: row.artist.trim().to_string(),
+                },
+                row.aliases,
+            );
+        }
+        Ok(Self {
+            by_title,
+            overrides,
+            overridden_titles,
+        })
+    }
+
+    /// Title-keyed aliases cannot tell same-title songs apart, so titles with
+    /// an override only ever get the override.
+    pub(crate) fn aliases_for(&self, identity: &SongIdentity) -> SongAliases {
+        if let Some(aliases) = self.overrides.get(identity) {
+            return aliases.clone();
+        }
+        if self.overridden_titles.contains(&identity.title) {
+            return SongAliases::default();
+        }
+        self.by_title
+            .get(&identity.title)
+            .cloned()
+            .unwrap_or_default()
+    }
+}
 
 pub(crate) async fn fetch_song_aliases(
     client: &reqwest::Client,
@@ -114,8 +190,38 @@ fn merge_language_alias_maps(
 
 #[cfg(test)]
 mod tests {
-    use super::{merge_language_alias_maps, parse_alias_tsv};
+    use super::{AliasSource, merge_language_alias_maps, parse_alias_tsv};
+    use crate::catalog::SongIdentity;
+    use models::{SongAliases, SongGenre};
     use std::collections::HashMap;
+
+    #[test]
+    fn overrides_win_and_block_title_aliases_for_shared_titles() {
+        let by_title = HashMap::from([(
+            "Link".to_string(),
+            SongAliases {
+                en: vec!["generic".to_string()],
+                ko: Vec::new(),
+            },
+        )]);
+        let overrides = r#"[{"title":"Link","genre":"maimai","artist":"A","aliases":{"en":["Link (maimai)"]}}]"#;
+        let source = AliasSource::from_parts(by_title, overrides).expect("alias source");
+
+        let identity = |artist: &str| SongIdentity {
+            title: "Link".to_string(),
+            genre: SongGenre::Maimai,
+            artist: artist.to_string(),
+        };
+        assert_eq!(source.aliases_for(&identity("A")).en, vec!["Link (maimai)"]);
+        assert!(source.aliases_for(&identity("B")).is_empty());
+    }
+
+    #[test]
+    fn bundled_alias_overrides_parse() {
+        let source = AliasSource::from_parts(HashMap::new(), super::ALIAS_OVERRIDES_JSON)
+            .expect("bundled overrides");
+        assert!(source.overridden_titles.contains("Link"));
+    }
 
     #[test]
     fn parse_alias_tsv_collects_alias_columns() {

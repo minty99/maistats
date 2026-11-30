@@ -244,7 +244,7 @@ export function buildScoreRows(
       internalLevel,
       isInternalLevelEstimated,
       version: matchedSheet?.version ?? null,
-      imageName: songInfo?.image_name ?? null,
+      jacketUrl: songInfo?.jacket_url ?? null,
       latestPlayedAtUnix,
       latestPlayedAtLabel: score?.last_played_at ?? toDateLabel(latestPlayedAtUnix, locale),
       daysSinceLastPlayed: daysSince(latestPlayedAtUnix),
@@ -348,7 +348,7 @@ export function buildPlaylogRows(
       rating: toRawRating(internalLevel, log.achievement_x10000, log.fc),
       creditId: log.credit_id,
       isNewRecord: (log.achievement_new_record ?? 0) > 0,
-      imageName: songInfo?.image_name ?? null,
+      jacketUrl: songInfo?.jacket_url ?? null,
     };
   });
 }
@@ -436,7 +436,7 @@ export function buildSongDetailRows(
       genre: row.genre,
       artist: row.artist,
       aliases: row.aliases,
-      imageName: row.imageName,
+      jacketUrl: row.jacketUrl,
       chartType: row.chartType,
       difficulty: row.difficulty,
       level: row.level,
@@ -455,6 +455,3 @@ export function buildSongDetailRows(
     }));
 }
 
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
-}

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { buildCoverUrl } from '../api';
 import { useI18n } from '../app/i18n';
 import { daysSince, parseMaimaiPlayedAtToUnix } from '../app/maimaiTime';
 import type {
@@ -12,7 +11,6 @@ import type { UserTierGroup } from './UserTierPage';
 
 interface PlotPageProps {
   sidebarTopContent?: ReactNode;
-  songInfoUrl: string;
   scoreRecords: ScoreApiResponse[];
   songMetadata: Map<string, SongInfoResponse>;
   userTierGroups: UserTierGroup[];
@@ -27,7 +25,7 @@ interface PlotPoint {
   laneLabel: string;
   tooltipSubtitle: string;
   daysElapsed: number;
-  imageName: string | null;
+  jacketUrl: string | null;
   lastPlayedAt: string | null;
   detailTarget: SongDetailTarget;
 }
@@ -39,7 +37,7 @@ interface PlotLane {
 
 interface ScoreMetadata {
   levelTenths: number;
-  imageName: string | null;
+  jacketUrl: string | null;
 }
 
 type PlotDisplayMode = 'scatter' | 'box';
@@ -106,10 +104,6 @@ function ageAlpha(daysElapsed: number, windowDays: number): number {
   return MAX_ALPHA - (MAX_ALPHA - MIN_ALPHA) * ratio;
 }
 
-function coverUrl(songInfoUrl: string, imageName: string | null): string | null {
-  return imageName ? buildCoverUrl(songInfoUrl, imageName) : null;
-}
-
 function isInPlotWindow(
   achievementPercent: number | null,
   daysElapsed: number | null,
@@ -136,7 +130,7 @@ function buildScoreMetadataMap(songMetadata: Map<string, SongInfoResponse>): Map
       if (sheet.internal_level != null) {
         const ilTenths = Math.round(sheet.internal_level * 10);
         const key = JSON.stringify([song.title, song.genre, song.artist, sheet.chart_type, sheet.difficulty]);
-        metadataMap.set(key, { levelTenths: ilTenths, imageName: song.image_name });
+        metadataMap.set(key, { levelTenths: ilTenths, jacketUrl: song.jacket_url });
       }
     }
   }
@@ -195,7 +189,6 @@ interface PlotChartProps {
   displayMode: PlotDisplayMode;
   daysWindow: DaysFilterOption;
   plotTheme: PlotTheme;
-  songInfoUrl: string;
   setHoverTooltip: (tooltip: HoverTooltipState | null) => void;
   onOpenSongDetail: (target: SongDetailTarget) => void;
 }
@@ -206,7 +199,6 @@ function PlotChart({
   displayMode,
   daysWindow,
   plotTheme,
-  songInfoUrl,
   setHoverTooltip,
   onOpenSongDetail,
 }: PlotChartProps) {
@@ -270,7 +262,7 @@ function PlotChart({
             subtitle: point.tooltipSubtitle,
             achievement: `${point.achievement.toFixed(4)}%`,
             lastPlayedAt: point.lastPlayedAt ?? MISSING_LAST_PLAYED_LABEL,
-            imageUrl: coverUrl(songInfoUrl, point.imageName),
+            imageUrl: point.jacketUrl,
             detailTarget: point.detailTarget,
           })),
           hoverinfo: 'none' as const,
@@ -388,7 +380,7 @@ function PlotChart({
       if (handleClick) plotElement.removeListener?.('plotly_click', handleClick);
       plotlyInstance?.purge(el);
     };
-  }, [daysWindow, displayMode, lanes, onOpenSongDetail, plotTheme, points, setHoverTooltip, songInfoUrl]);
+  }, [daysWindow, displayMode, lanes, onOpenSongDetail, plotTheme, points, setHoverTooltip]);
 
   return <div className="plot-chart-container" ref={plotRef} />;
 }
@@ -503,7 +495,6 @@ function readStoredPlotSettings(): { daysWindow: DaysFilterOption; displayMode: 
 
 export function PlotPage({
   sidebarTopContent,
-  songInfoUrl,
   scoreRecords,
   songMetadata,
   userTierGroups,
@@ -557,7 +548,7 @@ export function PlotPage({
         laneLabel: (metadata.levelTenths / 10).toFixed(1),
         tooltipSubtitle: `Lv ${(metadata.levelTenths / 10).toFixed(1)}`,
         daysElapsed: elapsed,
-        imageName: metadata.imageName,
+        jacketUrl: metadata.jacketUrl,
         lastPlayedAt: score.last_played_at,
         detailTarget: {
           title: score.title,
@@ -598,7 +589,7 @@ export function PlotPage({
               : null,
           ].filter(Boolean).join(' / '),
           daysElapsed,
-          imageName: item.score.imageName,
+          jacketUrl: item.score.jacketUrl,
           lastPlayedAt: item.score.latestPlayedAtLabel,
           detailTarget: item.score,
         },
@@ -671,7 +662,6 @@ export function PlotPage({
             displayMode={displayMode}
             daysWindow={daysWindow}
             plotTheme={plotTheme}
-            songInfoUrl={songInfoUrl}
             setHoverTooltip={setHoverTooltip}
             onOpenSongDetail={onOpenSongDetail}
           />
@@ -691,7 +681,6 @@ export function PlotPage({
             displayMode={displayMode}
             daysWindow={daysWindow}
             plotTheme={plotTheme}
-            songInfoUrl={songInfoUrl}
             setHoverTooltip={setHoverTooltip}
             onOpenSongDetail={onOpenSongDetail}
           />

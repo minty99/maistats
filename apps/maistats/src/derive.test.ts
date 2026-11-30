@@ -30,7 +30,7 @@ function buildScoreRow(overrides: Partial<ScoreRow> = {}): ScoreRow {
     internalLevel: 14.7,
     isInternalLevelEstimated: false,
     version: 'DX',
-    imageName: null,
+    jacketUrl: null,
     latestPlayedAtUnix: 100,
     latestPlayedAtLabel: null,
     daysSinceLastPlayed: 1,
@@ -66,7 +66,7 @@ function buildPlaylogRow(key: string, achievementX10000: number): PlaylogRow {
     rating: 15,
     creditId: 1,
     isNewRecord: true,
-    imageName: null,
+    jacketUrl: null,
   };
 }
 

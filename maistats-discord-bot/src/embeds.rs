@@ -4,7 +4,6 @@ use serenity::builder::{CreateEmbed, CreateEmbedFooter};
 
 use crate::chart_links::linked_chart_label;
 use crate::emoji::{MaimaiStatusEmojis, format_fc, format_rank, format_sync};
-use maimai_client::SongDatabaseClient;
 
 const EMBED_COLOR: u32 = 0x51BCF3;
 const EMBED_COLOR_MAINTENANCE: u32 = 0xFFA500;
@@ -44,7 +43,7 @@ pub(crate) struct RecentRecordView {
     pub(crate) title: String,
     pub(crate) chart_type: ChartType,
     pub(crate) diff_category: Option<DifficultyCategory>,
-    pub(crate) image_name: Option<String>,
+    pub(crate) jacket_url: Option<String>,
     pub(crate) level: Option<String>,
     pub(crate) internal_level: Option<f32>,
     pub(crate) rating_points: Option<u32>,
@@ -116,7 +115,6 @@ pub(crate) fn build_mai_recent_embeds(
     records: &[RecentRecordView],
     optional_fields: Option<&RecentOptionalFields>,
     status_emojis: &MaimaiStatusEmojis,
-    song_database_client: &SongDatabaseClient,
 ) -> Vec<CreateEmbed> {
     let mut embeds = Vec::new();
 
@@ -154,8 +152,8 @@ pub(crate) fn build_mai_recent_embeds(
         let mut embed = embed_base(&format_recent_title(record))
             .description(desc)
             .footer(format_recent_footer(record));
-        if let Some(image_name) = record.image_name.as_deref() {
-            embed = embed.thumbnail(song_database_client.cover_url(image_name));
+        if let Some(jacket_url) = record.jacket_url.as_deref() {
+            embed = embed.thumbnail(jacket_url);
         }
         embed
     }));

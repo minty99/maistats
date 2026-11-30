@@ -75,7 +75,6 @@ interface ScoreExplorerSectionProps {
   daysMax: number;
   setDaysMax: Dispatch<SetStateAction<number>>;
   filteredScoreRows: ScoreRow[];
-  songInfoUrl: string;
   onOpenSongDetail: (target: SongDetailTarget) => void;
   onOpenHistory: (row: ScoreRow) => void;
   scoreSortKey: ScoreSortKey;
@@ -126,7 +125,6 @@ export function ScoreExplorerSection({
   daysMax,
   setDaysMax,
   filteredScoreRows,
-  songInfoUrl,
   onOpenSongDetail,
   onOpenHistory,
   scoreSortKey,
@@ -471,7 +469,7 @@ export function ScoreExplorerSection({
                     return (
                       <tr key={row.key} data-index={virtualRow.index} ref={virtualizer.measureElement}>
                         <td className="jacket-col">
-                          <Jacket songInfoUrl={songInfoUrl} imageName={row.imageName} title={row.title} />
+                          <Jacket jacketUrl={row.jacketUrl} title={row.title} />
                         </td>
                         <td className="title-col">
                           <div className="title-cell">

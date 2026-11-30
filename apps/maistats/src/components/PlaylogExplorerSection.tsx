@@ -59,7 +59,6 @@ interface PlaylogExplorerSectionProps {
   selectedPlaylogDayCreditCount: number | null;
   selectedPlaylogDaySongCount: number;
   filteredPlaylogRows: PlaylogRow[];
-  songInfoUrl: string;
   getSongDetailTarget: (row: PlaylogRow) => SongDetailTarget | null;
   canOpenHistory: (row: PlaylogRow) => boolean;
   onOpenSongDetail: (target: SongDetailTarget) => void;
@@ -97,7 +96,6 @@ export function PlaylogExplorerSection({
   selectedPlaylogDayCreditCount,
   selectedPlaylogDaySongCount,
   filteredPlaylogRows,
-  songInfoUrl,
   getSongDetailTarget,
   canOpenHistory,
   onOpenSongDetail,
@@ -376,7 +374,7 @@ export function PlaylogExplorerSection({
                       <tr key={row.key} data-index={virtualRow.index} ref={virtualizer.measureElement}>
                         <td className="credit-col">{row.creditId ?? '-'}</td>
                         <td className="jacket-col">
-                          <Jacket songInfoUrl={songInfoUrl} imageName={row.imageName} title={row.title} />
+                          <Jacket jacketUrl={row.jacketUrl} title={row.title} />
                         </td>
                         <td className="played-at-col">{row.playedAtLabel ?? toDateLabel(row.playedAtUnix, locale) ?? '-'}</td>
                         <td className="track-col">{row.track ?? '-'}</td>

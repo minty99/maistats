@@ -503,7 +503,6 @@ impl<'de> Deserialize<'de> for MaimaiVersion {
 #[cfg(test)]
 mod song_genre_tests {
     use super::SongGenre;
-    use std::collections::BTreeSet;
 
     #[test]
     fn song_genre_loads_jp_and_intl_aliases() {
@@ -550,32 +549,6 @@ mod song_genre_tests {
             "niconico＆VOCALOID™"
         );
         assert_eq!(SongGenre::GameVariety.to_string(), "GAME＆VARIETY");
-    }
-
-    #[test]
-    fn song_genre_parses_all_official_fixture_catcodes() {
-        let fixture =
-            include_str!("../../../maistats-song-info/src/songdb/data/maimai_official.json");
-        let rows: serde_json::Value =
-            serde_json::from_str(fixture).expect("parse official songs fixture");
-        let catcodes = rows
-            .as_array()
-            .expect("fixture should be an array")
-            .iter()
-            .map(|row| {
-                row.get("catcode")
-                    .and_then(|value| value.as_str())
-                    .expect("catcode should be present")
-                    .to_string()
-            })
-            .collect::<BTreeSet<_>>();
-
-        for catcode in catcodes {
-            assert!(
-                catcode.parse::<SongGenre>().is_ok(),
-                "catcode should parse: {catcode}"
-            );
-        }
     }
 }
 

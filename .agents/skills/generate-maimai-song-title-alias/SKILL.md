@@ -11,9 +11,9 @@ Generate concise English and Korean search aliases for maimai song titles by usi
 
 Default to this repo's generated alias storage:
 
-- Generated English aliases: `maistats-song-info/src/songdb/data/en_generated_aliases.tsv`
-- Generated Korean aliases: `maistats-song-info/src/songdb/data/ko_generated_aliases.tsv`
-- Fetched upstream aliases at runtime: see `maistats-song-info/src/songdb/aliases.rs`
+- Generated English aliases: `maistats-song-info/src/aliases/data/en_generated_aliases.tsv`
+- Generated Korean aliases: `maistats-song-info/src/aliases/data/ko_generated_aliases.tsv`
+- Fetched upstream aliases at runtime: see `maistats-song-info/src/aliases/mod.rs`
 
 ## Workflow
 
@@ -83,7 +83,7 @@ When `--resolve-redirects` reports a `final_namu_wiki_title` different from the 
 ## Output Rules
 
 - Preserve TSV format as `title<TAB>alias1<TAB>alias2`. If no alias exists for that language, write a title-only row.
-- Overwrite `maistats-song-info/src/songdb/data/en_generated_aliases.tsv` and `maistats-song-info/src/songdb/data/ko_generated_aliases.tsv` for full repo updates. Create the English file if it does not exist. Do not omit target songs from either file solely because no alias was found.
+- Overwrite `maistats-song-info/src/aliases/data/en_generated_aliases.tsv` and `maistats-song-info/src/aliases/data/ko_generated_aliases.tsv` for full repo updates. Create the English file if it does not exist. Do not omit target songs from either file solely because no alias was found.
 - Do not add source URLs to TSV rows.
 - In user-facing summaries, include the NamuWiki source URL for each accepted alias group.
 - If NamuWiki does not clearly identify the song or alias, leave the alias columns empty instead of guessing.

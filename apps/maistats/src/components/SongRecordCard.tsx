@@ -11,7 +11,6 @@ import { LevelCell } from './LevelCell';
 
 interface SongRecordCardProps {
   row: ScoreRow;
-  songInfoUrl: string;
   topLeft: string;
   topRight: string;
   onOpenHistory: (row: ScoreRow) => void;
@@ -28,7 +27,6 @@ function handleCardKeyDown(event: KeyboardEvent<HTMLElement>, onOpenHistory: () 
 
 export function SongRecordCard({
   row,
-  songInfoUrl,
   topLeft,
   topRight,
   onOpenHistory,
@@ -48,8 +46,7 @@ export function SongRecordCard({
       <div className={`rating-song-stage ${getDifficultyToneClass(row.difficulty)}`}>
         <div className="rating-song-jacket-wrap">
           <Jacket
-            songInfoUrl={songInfoUrl}
-            imageName={row.imageName}
+            jacketUrl={row.jacketUrl}
             title={row.title}
             className="rating-song-jacket"
           />
