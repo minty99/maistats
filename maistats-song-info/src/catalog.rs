@@ -42,6 +42,7 @@ pub(crate) fn build_catalog(
 
     let mut songs: BTreeMap<SongIdentity, SongCatalogSong> = BTreeMap::new();
     let mut seen_sheets = HashSet::new();
+    let mut intl_jackets: HashMap<SongIdentity, String> = HashMap::new();
     let mut ordered = entries;
     // Within a song, list DX sheets before STD sheets.
     ordered.sort_by_key(|entry| std::cmp::Reverse(entry.chart_type.as_u8()));
@@ -57,11 +58,13 @@ pub(crate) fn build_catalog(
                 aliases: SongAliases::default(),
                 sheets: Vec::new(),
             });
+        // Prefer JP jackets (maimaidx.jp) across all chart types of the song,
+        // and fall back to INTL only for songs JP does not have.
         if song.jacket_url.is_none() {
-            song.jacket_url = entry
-                .intl
-                .and_then(|api| api.jacket_url.clone())
-                .or_else(|| entry.jp.and_then(|api| api.jacket_url.clone()));
+            song.jacket_url = entry.jp.and_then(|api| api.jacket_url.clone());
+        }
+        if let Some(url) = entry.intl.and_then(|api| api.jacket_url.clone()) {
+            intl_jackets.entry(entry.identity.clone()).or_insert(url);
         }
         for api in [entry.intl, entry.jp].into_iter().flatten() {
             add_translations(&mut song.aliases, &song.title, api);
@@ -85,6 +88,9 @@ pub(crate) fn build_catalog(
     }
 
     for (identity, song) in &mut songs {
+        if song.jacket_url.is_none() {
+            song.jacket_url = intl_jackets.remove(identity);
+        }
         let mut merged = aliases.aliases_for(identity);
         merge_aliases(&mut merged, std::mem::take(&mut song.aliases), &song.title);
         song.aliases = merged;
@@ -533,6 +539,44 @@ mod tests {
             catalog.songs[0].jacket_url.as_deref(),
             Some("https://example.com/C.png")
         );
+    }
+
+    #[test]
+    fn jacket_prefers_jp_and_falls_back_to_intl() {
+        let jacket = |host: &str, name: &str| Some(format!("https://{host}/{name}.png"));
+        // INTL-only DX entry sorts first, but the JP jacket of the STD entry wins.
+        let mut intl_dx = song("A", "MAIMAI", "a", "DX", vec![chart("BASIC", "1", 10)]);
+        intl_dx.jacket_url = jacket("intl", "a");
+        let mut intl_std = song(
+            "A",
+            "MAIMAI",
+            "a",
+            "STANDARD",
+            vec![chart("BASIC", "1", 10)],
+        );
+        intl_std.jacket_url = jacket("intl", "a");
+        let mut jp_std = song(
+            "A",
+            "MAIMAI",
+            "a",
+            "STANDARD",
+            vec![chart("BASIC", "1", 10)],
+        );
+        jp_std.jacket_url = jacket("jp", "a");
+        let mut intl_only = song("B", "MAIMAI", "b", "DX", vec![chart("BASIC", "1", 10)]);
+        intl_only.jacket_url = jacket("intl", "b");
+
+        let catalog = build(&[intl_dx, intl_std, intl_only], &[jp_std]);
+
+        let jacket_of = |title: &str| {
+            catalog
+                .songs
+                .iter()
+                .find(|song| song.title == title)
+                .and_then(|song| song.jacket_url.clone())
+        };
+        assert_eq!(jacket_of("A"), jacket("jp", "a"));
+        assert_eq!(jacket_of("B"), jacket("intl", "b"));
     }
 
     #[test]
