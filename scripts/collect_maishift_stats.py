@@ -1,17 +1,19 @@
-"""Collect maimai DX chart statistics from maishift's level distribution page.
+"""Collect maimai DX chart statistics from the maishift API.
 
-The page fetches one packed distribution for a selected level and rating bucket.
-That response already contains every score-rank count for every chart, so no
-rank-specific requests are necessary.  This script discovers the current
-server-function endpoint from the page assets, then collects all supported
-level/rating combinations using only the Python standard library.
+For each supported displayed level and rating band, ``GET /api/v1/stats/level-charts``
+returns the achievement distribution of every chart at that level.  The result is
+written as one JSON file that CI uploads to R2, so the Discord bot never calls
+maishift directly.
+
+Requires ``MAISHIFT_API_KEY`` (an app key from maishift Settings > Developer).
+Uses only the Python standard library.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
+import os
 import sys
 import time
 from datetime import datetime, timezone
@@ -22,8 +24,15 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
-BASE_URL = "https://maimai.shiftpsh.com/level-distribution"
-LEVELS = ("LEVEL_13", "LEVEL_13_PLUS", "LEVEL_14", "LEVEL_14_PLUS")
+API_BASE_URL = "https://maimai.shiftpsh.com/api/v1"
+REGION = "intl"
+# Displayed levels as stored in the output file, mapped to the API `level` value.
+LEVELS = {
+    "LEVEL_13": "13",
+    "LEVEL_13_PLUS": "13+",
+    "LEVEL_14": "14",
+    "LEVEL_14_PLUS": "14+",
+}
 RATING_RANGES = (
     (13000, 13500),
     (13500, 14000),
@@ -40,7 +49,9 @@ RATING_RANGES = (
     (16500, 16750),
     (16750, 17000),
 )
-PACKED_COUNT_KEYS = (
+# Score bands from the API, lowest first. FULL_COMBO / FULL_COMBO_PLUS /
+# ALL_PERFECT count combos alongside the bands and are not part of them.
+SCORE_BANDS = (
     "LT_94",
     "AAA",
     "S",
@@ -48,40 +59,32 @@ PACKED_COUNT_KEYS = (
     "SS",
     "SS_PLUS",
     "SSS",
-    "ACH_100_5_7",
-    "ACH_100_8_9",
-    "SSS_PLUS",
     "SSS_PLUS_WITHOUT_AP",
-    "FULL_COMBO",
-    "FULL_COMBO_PLUS",
-    "ALL_PERFECT",
     "ALL_PERFECT_PLUS",
 )
-RANK_COUNT_KEYS = {
-    "AAA": ("AAA", "S", "S_PLUS", "SS", "SS_PLUS", "SSS", "SSS_PLUS_WITHOUT_AP", "ALL_PERFECT", "ALL_PERFECT_PLUS"),
-    "S": ("S", "S_PLUS", "SS", "SS_PLUS", "SSS", "SSS_PLUS_WITHOUT_AP", "ALL_PERFECT", "ALL_PERFECT_PLUS"),
-    "S+": ("S_PLUS", "SS", "SS_PLUS", "SSS", "SSS_PLUS_WITHOUT_AP", "ALL_PERFECT", "ALL_PERFECT_PLUS"),
-    "SS": ("SS", "SS_PLUS", "SSS", "SSS_PLUS_WITHOUT_AP", "ALL_PERFECT", "ALL_PERFECT_PLUS"),
-    "SS+": ("SS_PLUS", "SSS", "SSS_PLUS_WITHOUT_AP", "ALL_PERFECT", "ALL_PERFECT_PLUS"),
-    "SSS": ("SSS", "SSS_PLUS_WITHOUT_AP", "ALL_PERFECT", "ALL_PERFECT_PLUS"),
-    "SSS+": ("SSS_PLUS_WITHOUT_AP", "ALL_PERFECT", "ALL_PERFECT_PLUS"),
+# Each rank counts its own band and every band above it.
+RANK_FIRST_BAND = {
+    "AAA": "AAA",
+    "S": "S",
+    "S+": "S_PLUS",
+    "SS": "SS",
+    "SS+": "SS_PLUS",
+    "SSS": "SSS",
+    "SSS+": "SSS_PLUS_WITHOUT_AP",
 }
+LEVEL_CHARTS_COST = 15
 DEFAULT_OUTPUT = Path(__file__).resolve().parent.parent / "data" / "maishift_stats.json"
-
-RECORD_RE = re.compile(
-    r"trackId:(?P<track_id>\d+),(?P<body>.*?)(?=trackId:|\Z)", re.DOTALL
-)
 
 
 class CollectionError(RuntimeError):
-    """Raised when the page shape is incompatible with the collector."""
+    """Raised when the API response is incompatible with the collector."""
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Collect all maimai DX charts displayed at levels 13 through 14+ "
-            "from maishift's level distribution page."
+            "Collect maishift achievement statistics for charts displayed at "
+            "levels 13 through 14+."
         )
     )
     parser.add_argument(
@@ -92,12 +95,6 @@ def parse_args() -> argparse.Namespace:
         help=f"JSON output path (default: {DEFAULT_OUTPUT}).",
     )
     parser.add_argument(
-        "--delay",
-        type=float,
-        default=0.5,
-        help="Seconds to wait between page requests (default: 0.5).",
-    )
-    parser.add_argument(
         "--timeout",
         type=float,
         default=30.0,
@@ -105,440 +102,157 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--user-agent",
-        default="maistats-level-distribution-collector/1.0",
+        default="maistats-stats-collector/2.0",
         help="User-Agent header used for requests.",
     )
     return parser.parse_args()
 
 
-def js_string(raw: str) -> str:
-    """Decode a quoted JavaScript string without executing page JavaScript."""
+class MaishiftClient:
+    """Small maishift API client that stays inside the app's rate budget."""
 
-    if len(raw) < 2 or raw[0] != '"' or raw[-1] != '"':
-        raise CollectionError(f"expected a quoted JavaScript string: {raw!r}")
+    def __init__(self, api_key: str, timeout: float, user_agent: str) -> None:
+        self.api_key = api_key
+        self.timeout = timeout
+        self.user_agent = user_agent
+        self.remaining: int | None = None
 
-    source = raw[1:-1]
-    output: list[str] = []
-    index = 0
-    simple_escapes = {
-        "b": "\b",
-        "f": "\f",
-        "n": "\n",
-        "r": "\r",
-        "t": "\t",
-        "v": "\v",
-        "0": "\0",
-    }
-    while index < len(source):
-        char = source[index]
-        index += 1
-        if char != "\\":
-            output.append(char)
-            continue
+    def get(self, path: str, params: dict[str, str], cost: int) -> Any:
+        # The budget refills at 2 units/s. Waiting before a request that would
+        # overdraw it avoids 429s instead of reacting to them.
+        if self.remaining is not None and self.remaining < cost:
+            time.sleep((cost - self.remaining) / 2 + 0.5)
 
-        if index >= len(source):
-            raise CollectionError("unterminated JavaScript string escape")
-        escape = source[index]
-        index += 1
-        if escape in simple_escapes:
-            output.append(simple_escapes[escape])
-        elif escape in ('"', "'", "\\", "/"):
-            output.append(escape)
-        elif escape == "x":
-            if index + 2 > len(source):
-                raise CollectionError("incomplete \\x escape in JavaScript string")
-            output.append(chr(int(source[index : index + 2], 16)))
-            index += 2
-        elif escape == "u":
-            if index < len(source) and source[index] == "{":
-                end = source.find("}", index)
-                if end < 0:
-                    raise CollectionError("unterminated \\u{...} escape in JavaScript string")
-                output.append(chr(int(source[index + 1 : end], 16)))
-                index = end + 1
-            else:
-                if index + 4 > len(source):
-                    raise CollectionError("incomplete \\u escape in JavaScript string")
-                output.append(chr(int(source[index : index + 4], 16)))
-                index += 4
-        elif escape == "\n":
-            # JavaScript line continuation.
-            continue
-        else:
-            # Keep unknown escapes losslessly.  This is preferable to silently
-            # changing a song title if the site introduces a new escape form.
-            output.extend(("\\", escape))
-    return "".join(output)
-
-
-def read_quoted(source: str, start: int) -> tuple[str, int]:
-    if start >= len(source) or source[start] != '"':
-        raise CollectionError("expected a quoted value")
-
-    index = start + 1
-    while index < len(source):
-        if source[index] == "\\":
-            index += 2
-            continue
-        if source[index] == '"':
-            return source[start : index + 1], index + 1
-        index += 1
-    raise CollectionError("unterminated quoted value")
-
-
-def read_balanced(source: str, start: int) -> tuple[str, int]:
-    opening = source[start]
-    closing = {"[": "]", "{": "}"}.get(opening)
-    if closing is None:
-        raise CollectionError(f"expected an array or object at offset {start}")
-
-    depth = 0
-    index = start
-    while index < len(source):
-        char = source[index]
-        if char == '"':
-            _, index = read_quoted(source, index)
-            continue
-        if char == opening:
-            depth += 1
-        elif char == closing:
-            depth -= 1
-            if depth == 0:
-                return source[start : index + 1], index + 1
-        index += 1
-    raise CollectionError(f"unterminated JavaScript {opening}...{closing} value")
-
-
-def field_start(segment: str, field: str) -> int:
-    match = re.search(rf"(?<![\w]){re.escape(field)}:", segment)
-    if match is None:
-        raise CollectionError(f"chart record is missing field {field!r}")
-    return match.end()
-
-
-def extract_scalar(segment: str, field: str) -> Any:
-    index = field_start(segment, field)
-    while index < len(segment) and segment[index].isspace():
-        index += 1
-
-    if index < len(segment) and segment[index] == '"':
-        raw, _ = read_quoted(segment, index)
-        return js_string(raw)
-
-    for raw, value in (("!0", True), ("!1", False), ("void 0", None), ("null", None)):
-        if segment.startswith(raw, index):
-            return value
-
-    match = re.match(r"-?\d+", segment[index:])
-    if match is not None:
-        return int(match.group(0))
-    raise CollectionError(f"could not parse field {field!r} in chart record")
-
-
-def extract_optional_scalar(segment: str, field: str) -> Any:
-    """Extract a scalar field that older page records may omit."""
-
-    if re.search(rf"(?<![\w]){re.escape(field)}:", segment) is None:
-        return None
-    return extract_scalar(segment, field)
-
-
-def extract_assigned_array(segment: str, field: str) -> str:
-    index = field_start(segment, field)
-    while index < len(segment) and segment[index].isspace():
-        index += 1
-    reference = re.match(r"\$R\[\d+\]=", segment[index:])
-    if reference is not None:
-        index += reference.end()
-    while index < len(segment) and segment[index].isspace():
-        index += 1
-    if index >= len(segment) or segment[index] != "[":
-        raise CollectionError(f"field {field!r} is not an array")
-    raw, _ = read_balanced(segment, index)
-    return raw
-
-
-def parse_string_array(raw: str) -> list[str]:
-    values: list[str] = []
-    index = 1
-    while index < len(raw) - 1:
-        if raw[index] == '"':
-            value, index = read_quoted(raw, index)
-            values.append(js_string(value))
-        else:
-            index += 1
-    return values
-
-
-def parse_title_translations(segment: str) -> list[dict[str, str]]:
-    raw = extract_assigned_array(segment, "titleTranslations")
-    translations: list[dict[str, str]] = []
-    object_re = re.compile(
-        r"\{title:(?P<title>\"(?:\\.|[^\"\\])*\"),"
-        r"language:(?P<language>\"(?:\\.|[^\"\\])*\")\}"
-    )
-    for match in object_re.finditer(raw):
-        translations.append(
-            {
-                "title": js_string(match.group("title")),
-                "language": js_string(match.group("language")),
-            }
+        url = f"{API_BASE_URL}{path}?{urlencode(params)}"
+        request = Request(
+            url,
+            headers={
+                "Accept": "application/json",
+                "User-Agent": self.user_agent,
+                "X-API-Key": self.api_key,
+            },
         )
-    return translations
+        for attempt in range(5):
+            try:
+                with urlopen(request, timeout=self.timeout) as response:
+                    self._record_remaining(response.headers.get("X-RateLimit-Remaining"))
+                    return json.load(response)
+            except HTTPError as exc:
+                self._record_remaining(exc.headers.get("X-RateLimit-Remaining"))
+                if exc.code == 429 and attempt < 4:
+                    retry_after = int(exc.headers.get("Retry-After") or "5")
+                    time.sleep(max(retry_after, 1))
+                    continue
+                raise CollectionError(
+                    f"GET {path} failed: HTTP {exc.code} {error_code(exc)}"
+                ) from exc
+            except (URLError, TimeoutError) as exc:
+                if attempt < 4:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise CollectionError(f"GET {path} failed: {exc}") from exc
+        raise CollectionError(f"GET {path} kept hitting the rate limit")
+
+    def _record_remaining(self, value: str | None) -> None:
+        if value is not None and value.isdigit():
+            self.remaining = int(value)
 
 
-def parse_chart_records(page_html: str) -> list[dict[str, Any]]:
-    records: list[dict[str, Any]] = []
-    for match in RECORD_RE.finditer(page_html):
-        segment = match.group(0)
-        record = {
-            "track_id": int(match.group("track_id")),
-            "difficulty": extract_scalar(segment, "difficulty"),
-            "artist": extract_scalar(segment, "artist"),
-            "jacket_url": extract_scalar(segment, "jacketUrl"),
-            "genre": extract_scalar(segment, "genre"),
-            "song_version": extract_scalar(segment, "songVersion"),
-            "display_level": extract_scalar(segment, "displayLevel"),
-            "internal_level_tenths": extract_scalar(segment, "internalLevel"),
-            "internal_level_is_accurate": extract_scalar(segment, "internalLevelIsAccurate"),
-            "internal_level_delta": extract_optional_scalar(segment, "internalLevelDelta"),
-            "song_title": extract_scalar(segment, "title"),
-            "title_ruby": parse_string_array(extract_assigned_array(segment, "titleRuby"))
-            if "titleRuby:$R[" in segment
-            else None,
-            "title_translations": parse_title_translations(segment),
-            "chart_type": extract_scalar(segment, "type"),
-            "mp": extract_scalar(segment, "mp"),
-            "version_folder_order": extract_scalar(segment, "versionFolderOrder"),
-            "record": extract_scalar(segment, "record"),
-        }
-        records.append(record)
-
-    if not records:
-        raise CollectionError("no chart records found in page HTML")
-    return records
-
-
-def fetch_page(
-    url: str,
-    timeout: float,
-    user_agent: str,
-    extra_headers: dict[str, str] | None = None,
-) -> str:
-    headers = {
-        "Accept": "text/html,application/xhtml+xml",
-        "User-Agent": user_agent,
-    }
-    headers.update(extra_headers or {})
-    request = Request(
-        url,
-        headers=headers,
-    )
-    for attempt in range(3):
-        try:
-            with urlopen(request, timeout=timeout) as response:
-                return response.read().decode("utf-8")
-        except (HTTPError, URLError, TimeoutError, UnicodeDecodeError) as exc:
-            if attempt == 2:
-                raise CollectionError(f"failed to fetch {url}: {exc}") from exc
-            time.sleep(2**attempt)
-    raise AssertionError("unreachable")
-
-
-def page_url(level: str) -> str:
-    query = urlencode({"lv": level})
-    return f"{BASE_URL}?{query}"
-
-
-def discover_distribution_server_function(page_html: str, timeout: float, user_agent: str) -> str:
-    asset_match = re.search(r'(/assets/RecordDetailsContext-[^"\']+\.js)', page_html)
-    if asset_match is None:
-        raise CollectionError("could not discover maishift distribution asset")
-    asset = fetch_page(f"https://maimai.shiftpsh.com{asset_match.group(1)}", timeout, user_agent)
-    export_match = re.search(r"\b([A-Za-z_$][\w$]*) as g\b", asset)
-    if export_match is None:
-        raise CollectionError("could not find distribution server-function export")
-    variable = re.escape(export_match.group(1))
-    handler_match = re.search(
-        rf"\b{variable}=.*?handler\(.*?[\"']([0-9a-f]{{64}})[\"']\)", asset
-    )
-    if handler_match is None:
-        raise CollectionError("could not find distribution server-function id")
-    return handler_match.group(1)
-
-
-def seroval_request_payload(data: dict[str, Any]) -> str:
-    values = []
-    for value in data.values():
-        if isinstance(value, str):
-            values.append({"t": 1, "s": value})
-        elif isinstance(value, int):
-            values.append({"t": 0, "s": value})
-        else:
-            raise CollectionError(f"unsupported server-function input: {value!r}")
-    node = {
-        "t": 10,
-        "i": 0,
-        "p": {
-            "k": ["data"],
-            "v": [
-                {
-                    "t": 10,
-                    "i": 1,
-                    "p": {"k": list(data), "v": values},
-                    "o": 0,
-                }
-            ],
-        },
-        "o": 0,
-    }
-    return json.dumps({"t": node, "f": 127, "m": []}, separators=(",", ":"))
-
-
-def decode_seroval(node: Any) -> Any:
-    if not isinstance(node, dict) or "t" not in node:
-        raise CollectionError("unexpected maishift server-function response")
-    node_type = node["t"]
-    if node_type in (0, 1):
-        return node["s"]
-    if node_type == 2:
-        return {0: None, 1: None, 2: True, 3: False}.get(node["s"])
-    if node_type == 9:
-        return [decode_seroval(value) for value in node["a"]]
-    if node_type in (10, 11):
-        return {
-            key: decode_seroval(value)
-            for key, value in zip(node["p"]["k"], node["p"]["v"], strict=True)
-        }
-    if node_type == 25:
-        message = node.get("s", {}).get("message")
-        detail = decode_seroval(message) if message else "unknown server error"
-        raise CollectionError(f"maishift server function failed: {detail}")
-    raise CollectionError(f"unsupported Seroval node type: {node_type}")
-
-
-def fetch_distribution(
-    server_function_id: str,
-    level: str,
-    rating_index: int,
-    timeout: float,
-    user_agent: str,
-) -> list[dict[str, Any]]:
-    payload = seroval_request_payload(
-        {"region": "ASIA", "bucketIdx": rating_index, "displayLevel": level}
-    )
-    url = (
-        f"https://maimai.shiftpsh.com/_serverFn/{server_function_id}?"
-        + urlencode({"payload": payload})
-    )
+def error_code(exc: HTTPError) -> str:
     try:
-        response = json.loads(
-            fetch_page(
-                url,
-                timeout,
-                user_agent,
-                {"Accept": "application/json", "x-tsr-serverFn": "true"},
+        body = json.loads(exc.read().decode("utf-8"))
+        return str(body.get("error", {}).get("code", ""))
+    except (ValueError, AttributeError):
+        return ""
+
+
+def achieved_by_rank(players: int, counts: dict[str, int]) -> dict[str, int]:
+    # An AP (not AP+) from 100.5% up is in no score band, so whatever the bands
+    # leave out of `players` belongs above SSS+.
+    banded = sum(counts[band] for band in SCORE_BANDS)
+    unbanded_ap = max(players - banded, 0)
+    achieved = {}
+    for rank, first_band in RANK_FIRST_BAND.items():
+        start = SCORE_BANDS.index(first_band)
+        achieved[rank] = sum(counts[band] for band in SCORE_BANDS[start:]) + unbanded_ap
+    return achieved
+
+
+def chart_catalog(songs_response: dict[str, Any]) -> dict[int, dict[str, Any]]:
+    catalog = {}
+    for song in songs_response["songs"]:
+        for chart in song["charts"]:
+            catalog[chart["id"]] = {
+                "track_id": chart["id"],
+                "song_title": song["title"],
+                "artist": song["artist"] or "",
+                "genre": song["genre"],
+                "chart_type": song["type"],
+                "difficulty": chart["difficulty"],
+                "internal_level": chart["internalLevel"] / 10,
+            }
+    return catalog
+
+
+def collect(client: MaishiftClient) -> dict[str, Any]:
+    print("Fetching maishift song catalog ...", file=sys.stderr)
+    catalog = chart_catalog(client.get("/songs", {"region": REGION}, cost=10))
+
+    charts: dict[int, dict[str, Any]] = {}
+    for display_level, api_level in LEVELS.items():
+        print(f"Fetching distributions for {display_level} ...", file=sys.stderr)
+        for rating_index, (minimum, maximum) in enumerate(RATING_RANGES):
+            response = client.get(
+                "/stats/level-charts",
+                {"region": REGION, "level": api_level, "rating": f"{minimum}-{maximum}"},
+                cost=LEVEL_CHARTS_COST,
             )
-        )
-    except json.JSONDecodeError as exc:
-        raise CollectionError("maishift server function returned invalid JSON") from exc
-    decoded = decode_seroval(response)
-    if decoded.get("error") is not None:
-        raise CollectionError(f"maishift server function failed: {decoded['error']}")
-    result = decoded.get("result")
-    if not isinstance(result, dict) or not isinstance(result.get("packed"), str):
-        raise CollectionError("maishift distribution response has no packed data")
-    if result.get("ratingMin") != RATING_RANGES[rating_index][0]:
-        raise CollectionError("maishift distribution returned the wrong rating bucket")
-    return parse_packed_distribution(result["packed"])
-
-
-def parse_packed_distribution(packed: str) -> list[dict[str, Any]]:
-    if not packed:
-        return []
-    rows = []
-    for raw_row in packed.split(";"):
-        values = [int(value) for value in raw_row.split(",")]
-        expected = 2 + len(PACKED_COUNT_KEYS)
-        if len(values) != expected:
-            raise CollectionError(
-                f"packed distribution row has {len(values)} values; expected {expected}"
-            )
-        counts = dict(zip(PACKED_COUNT_KEYS, values[2:], strict=True))
-        achieved = {
-            rank: sum(counts[key] for key in keys)
-            for rank, keys in RANK_COUNT_KEYS.items()
-        }
-        rows.append({"track_id": values[0], "total": values[1], "achieved": achieved})
-    return rows
-
-
-def collect(delay: float, timeout: float, user_agent: str) -> dict[str, Any]:
-    if delay < 0:
-        raise CollectionError("--delay must not be negative")
-
-    print("Fetching maishift chart metadata ...", file=sys.stderr)
-    page_html = fetch_page(page_url(LEVELS[0]), timeout, user_agent)
-    records = [record for record in parse_chart_records(page_html) if record["display_level"] in LEVELS]
-    server_function_id = discover_distribution_server_function(page_html, timeout, user_agent)
-    charts = {
-        record["track_id"]: {
-            "track_id": record["track_id"],
-            "song_title": record["song_title"],
-            "artist": record["artist"],
-            "genre": record["genre"],
-            "chart_type": record["chart_type"],
-            "difficulty": record["difficulty"],
-            "display_level": record["display_level"],
-            "internal_level": record["internal_level_tenths"] / 10,
-            "stats": {},
-        }
-        for record in records
-    }
-
-    request_index = 0
-    for level in LEVELS:
-        print(f"Fetching distributions for {level} ...", file=sys.stderr)
-        for rating_index in range(len(RATING_RANGES)):
-            if request_index:
-                time.sleep(delay)
-            request_index += 1
-            for row in fetch_distribution(
-                server_function_id, level, rating_index, timeout, user_agent
-            ):
-                chart = charts.get(row["track_id"])
-                if chart is None:
-                    # Distribution history can retain retired tracks that are
-                    # no longer present in the current chart catalog.
+            band = response.get("band") or {}
+            if band.get("from") != minimum or band.get("to") != maximum:
+                raise CollectionError(
+                    f"level-charts returned band {band} for {minimum}-{maximum}"
+                )
+            for row in response["charts"]:
+                meta = catalog.get(row["chartId"])
+                if meta is None:
+                    continue
+                chart = charts.setdefault(
+                    row["chartId"],
+                    {**meta, "display_level": display_level, "stats": {}},
+                )
+                # Suppressed groups (fewer than 5 players) carry no figures.
+                if row["suppressed"] or row["counts"] is None:
                     continue
                 chart["stats"][str(rating_index)] = {
-                    "total": row["total"],
-                    "achieved": row["achieved"],
+                    "total": row["players"],
+                    "achieved": achieved_by_rank(row["players"], row["counts"]),
                 }
-        print(
-            f"  collected {sum(chart['display_level'] == level for chart in charts.values())} charts",
-            file=sys.stderr,
-        )
 
     return {
         "schema_version": 1,
-        "source": BASE_URL,
+        "source": f"{API_BASE_URL}/stats/level-charts",
+        "region": REGION,
         "levels": list(LEVELS),
         "rating_ranges": [
             {"index": index, "min": minimum, "max_exclusive": maximum}
             for index, (minimum, maximum) in enumerate(RATING_RANGES)
         ],
-        "ranks": list(RANK_COUNT_KEYS),
+        "ranks": list(RANK_FIRST_BAND),
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "count": len(charts),
-        "charts": list(charts.values()),
+        "charts": sorted(charts.values(), key=lambda chart: chart["track_id"]),
     }
 
 
 def main() -> int:
     args = parse_args()
+    api_key = os.environ.get("MAISHIFT_API_KEY", "").strip()
+    if not api_key:
+        print("error: MAISHIFT_API_KEY is required", file=sys.stderr)
+        return 1
+
     try:
-        data = collect(args.delay, args.timeout, args.user_agent)
+        data = collect(MaishiftClient(api_key, args.timeout, args.user_agent))
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(
             json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
